@@ -6,10 +6,13 @@ It runs on the MEGA65, R3 and R6, under
 [NiceMonMEGA65](https://github.com/MJoergen/NiceMonMEGA65). It browses
 the folders of the SD card, and plays the MP3 files in them.
 
-> **Status: a proposal.** Nothing is written yet. This README describes
-> the program as planned: the user interface, how the work is split
-> between BASIC and machine code, and the steps to get there. It is
-> here to be argued with. Where it says "is", read "would be".
+> **Status: a proposal, at step 1 of [the plan](#the-plan).** The
+> decoder is written, in C, and measured: it keeps up with 44.1 kHz
+> stereo in about half of the processor's time ([LOG.md](LOG.md)). The
+> rest of this README describes the program as planned: the user
+> interface, how the work is split between BASIC and machine code, and
+> the steps to get there. It is here to be argued with. Where it says
+> "is" of anything but the decoder, read "would be".
 
 ## What it needs
 
@@ -146,8 +149,9 @@ Release 1 plays MP3 files only:
   `SEEK`, which #180 leaves open; without it, a file with only an
   ID3v1 tag shows its name.
 - MPEG-2 and MPEG-2.5 Layer III, the half and quarter rates of 8 to
-  24 kHz, are a small addition to the same decoder, and may come in
-  release 1 too. Layers I and II are not planned.
+  24 kHz, as the decoder is minimp3's, which has them. MPEG-2 is tested
+  on conformance streams; MPEG-2.5 shares its code, but has no stream
+  in the tests. Layers I and II are not planned.
 
 
 ## Can it be written in BASIC?
@@ -201,25 +205,28 @@ for 44.1 kHz stereo: about 2 million multiplications a second (the
 synthesis filter bank is most of them, about 16 for each output
 sample), plus the Huffman decoding of about 88 000 coefficients a
 second. nice_cpu multiplies through its math unit, which takes a few
-instructions for each product. At 100 MHz, the estimate is that
-decoding takes 50 to 80 % of the processor's time. That is an
-estimate, not a measurement; the first step below measures it. Floats
-are no way out: the FPU takes some 20 cycles for a `MUL`, so the
-decoder is in fixed point.
+instructions for each product. Floats are no way out: the FPU takes
+some 20 cycles for a `MUL`, so the decoder is in fixed point. Measured
+(step 1, [LOG.md](LOG.md)): the decoder in C, as nicebuild translates
+it, takes about 26 million instructions a second of 44.1 kHz stereo at
+128 kbit/s, and 28 million at 320 kbit/s. At an estimated 1.96 cycles
+an instruction, that is 51 to 54 % of the processor at 100 MHz, and 59 %
+for the slowest frame.
 
 So the split is:
 
 | Part | Language | What it does |
 |---|---|---|
 | `MP3.BAS` | BASIC | The screen and the keys; the folders, with `DIR$`; the tags, the format, and the length, with `GET#` and `BGET`; the play order (next, previous, repeat, shuffle); the panel; the errors; and `MP3.CFG`. All but the decoder. |
-| `MP3CORE.BIN` | NICE assembly, and C translated by nicebuild where speed does not matter | Opening a track, decoding its frames, feeding the sample player, pause, seek, and volume. |
+| `MP3CORE.BIN` | C translated by nicebuild, and NICE assembly where the measurements call for it | Opening a track, decoding its frames, feeding the sample player, pause, seek, and volume. |
 
-The decoder starts as C, built for the host as well as for NICE, as
+The decoder is C, built for the host as well as for NICE, as
 nice_chess's engine is, so that the host can test it against a
-reference decoder. Its hot loops, the synthesis filter bank, the
-IMDCT, and the Huffman decoding, are then rewritten in assembly as the
-measurements say. The reference must have a license that allows MIT,
-such as minimp3 (CC0).
+reference decoder. It is minimp3 (CC0) in fixed point, in
+`src/decoder/`, and the NICE build gives the host build's samples to
+the bit. Its hot loops can then be rewritten in assembly as the
+measurements say: the synthesis filter bank is half of the time, the
+IMDCT a fifth, and the Huffman decoding a few percent.
 
 ### How the two talk
 
@@ -295,11 +302,12 @@ start.
 
 ## The plan
 
-1. **Measure the decoder.** Translate a reference decoder to fixed
-   point, build it for the host and for `niceemu`, and count the steps
-   of a frame with `--step-time`. This decides how much is assembly,
-   and whether 44.1 kHz stereo is in reach. If it is not, the
-   fallbacks are a synthesis at half the rate, 22.05 kHz, or mono.
+1. **Measure the decoder.** Done: minimp3 in fixed point, built for
+   the host and for `niceemu`, within ISO 11172-4's full accuracy on
+   its conformance streams, at about half of the processor's time for
+   44.1 kHz stereo ([LOG.md](LOG.md), 2026-12-02). So 44.1 kHz stereo
+   is in reach in C, and the fallbacks, a synthesis at 22.05 kHz or
+   mono, are not needed.
 2. **The core without the decoder.** Init, Open, Play, and Stop for a
    WAV file through the sample player, tested in `niceemu` with
    `--wav`, and on the board when V3.1 is there.
@@ -312,28 +320,39 @@ start.
 ## Building and testing
 
 As in nice_chess: `make deps` fetches nice_cpu at the pinned tag,
-`V3.1`, with its translator, runtime, and `niceemu`, into `deps/`, and
-NiceMonMEGA65's ROM at its pinned tag, which has BASIC. `make test`
-runs:
+`V3.1`, with its translator, runtime, and `niceemu`, and minimp3 at a
+pinned commit, with the conformance streams of its `vectors/`, into
+`deps/`. They need git, curl, Python 3, clang with the wasm32 target,
+and a C compiler for the host. `make test` runs:
 
-- the host tests of the decoder, which compare its samples with the
-  reference decoder's, frame by frame, within a tolerance;
-- the `niceemu` tests of the core, which play short files to a WAV
-  file with `--wav` and compare that;
-- the `niceemu` tests of `MP3.BAS`, on a card image with folders, long
-  names, and files with and without tags, which type keys and compare
-  the screen.
+- the host build of the decoder on the 15 conformance streams of Layer
+  III, MPEG-1 and MPEG-2, against their reference output, within
+  ISO 11172-4's full accuracy: no sample more than 2 steps off, and an
+  RMS error below 0.289 steps;
+- the same with UBSan's checks of overflow, which stop at the first;
+- the NICE build in `niceemu` on six of the streams, whose samples must
+  be the host build's, by their hash.
 
-`make size` checks the core against its room above `HIMEM`. Speed is
-measured in `niceemu` steps, which are the same on every run, and
-stated as a share of the processor's time on the board.
+`make bench FILE=x.mp3` decodes a file in `niceemu` and prints the
+instructions, per frame and per second of sound. Speed is measured in
+`niceemu`'s instructions, which are the same on every run, and stated
+as a share of the processor's time on the board, through the cycles
+that nice_cpu's `bench/pipecycles.py` estimates.
 
-The board targets need a MEGA65 with that NiceMonMEGA65 and `ETH=IP`,
-as nice_chess's do.
+Still to come, with the core and `MP3.BAS`: `make size`, which checks
+the core against its room above `HIMEM`; the `niceemu` tests of the
+core, which play short files to a WAV file with `--pcm-wav` and compare
+that; and the `niceemu` tests of `MP3.BAS`, on a card image with
+folders, long names, and files with and without tags, which type keys
+and compare the screen. The board targets need a MEGA65 with that
+NiceMonMEGA65 and `ETH=IP`, as nice_chess's do.
 
 ## Open questions
 
 1. Does the decoder fit in real time at 44.1 kHz stereo (step 1)?
+   Yes, in C, at 51 to 59 % of the processor ([LOG.md](LOG.md)). Its
+   cycles are estimated by a model of the pipelined core, not yet
+   counted on the board.
 2. Is BASIC's time between two calls of Play enough while it reads a
    large folder or a slow tag, or does the list need a smaller page
    of work per round?

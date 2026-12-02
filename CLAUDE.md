@@ -1,0 +1,57 @@
+# CLAUDE.md
+
+nice_mp3 is an MP3 player for the NICE platform, under NiceMonMEGA65 on
+the MEGA65: a browser in BASIC (`MP3.BAS`) and a decoder and player in
+machine code (`MP3CORE.BIN`). README.md is the plan; step 1, the decoder,
+is done; the core and `MP3.BAS` are not written yet.
+
+## Layout
+
+- `src/decoder/`: the decoder, C with no floating point, no malloc, and
+  no I/O, so the same files build for NICE and for the host.
+  `mp3dec.c` is minimp3 (CC0) in fixed point, function by function;
+  `mp3tab.h` is written by `tools/mktables.py` (`make tables`);
+  `huffman.h` is minimp3's tables, unchanged.
+- `src/bench/decbench.c`: decodes a file from the console and counts the
+  instructions of each frame on NICE; on the host it prints the same
+  hash of the samples, with the counts 0.
+- `tools/`: `decode.c` decodes a file to raw samples on the host, with
+  our decoder, or minimp3 with `-DREF`; `pcmcmp.py` compares two files of
+  samples; `mktables.py` writes `mp3tab.h`.
+- `tests/vectors.sha256`: the sums of the conformance streams.
+- `LOG.md`: investigations (measurements, options weighed), newest
+  first, dated.
+- `deps/` (fetched by `make deps`) and `build/` are not in git.
+  `deps/nice_cpu-TAG` is nice_cpu at the pinned tag: the translator
+  (`translator/nicebuild.py`), the runtime and libc, the docs of the CPU
+  and its devices (`doc/ISA.md`, `doc/DEVICES.md`), and the cycle model
+  (`bench/pipecycles.py`). `deps/minimp3` is the reference decoder, and
+  `deps/vectors` its conformance streams.
+
+## Commands
+
+    make                # help: the targets
+    make deps           # nice_cpu, niceemu, minimp3, and the streams into deps/
+    make test           # host, UBSan, and NICE tests; run after every change
+    make bench FILE=x.mp3   # instructions of decoding a file in niceemu
+
+## Conventions
+
+- The decoder must give the same samples on NICE and on the host, to the
+  bit: `make test` compares their hashes. Keep it integer only; check
+  the `.nasm` of a NICE build for `f32` and `f64` after a change.
+- A sample is int32 with FRAC (26) fraction bits; a product with a
+  constant is `mulh`, the high word, which the translator makes a read
+  of the math unit's `SMUL_HI`. FRAC 29 overflows in `l3-si_huff`; see
+  LOG.md before changing it.
+- The host build must stay within ISO 11172-4's full accuracy on every
+  conformance stream (`MAX_RMS`, `MAX_DIFF` in the Makefile).
+- Speed is measured in niceemu instructions, which are deterministic.
+  Report figures as instructions, and as a share of the board's 100 MHz
+  through the CPI that `pipecycles.py` estimates.
+- Pins (`NICE_CPU_TAG`, `MINIMP3_COMMIT`, the SHA-256 sums) are raised
+  by hand, deliberately, not as a side effect.
+- The docs are written in short, plain, factual sentences, and say what
+  is true now. Measurements and history go in LOG.md.
+- Commit messages: a short subject (`decoder: ...`, `doc: ...`), then
+  the why.
