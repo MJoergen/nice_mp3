@@ -2,9 +2,9 @@
 
 nice_mp3 is an MP3 player for the NICE platform, under NiceMonMEGA65 on
 the MEGA65: a browser in BASIC (`MP3.BAS`) and a decoder and player in
-machine code (`MP3CORE.BIN`). README.md is the plan; steps 1 to 4, the decoder, the core,
-`MP3.BAS`, and the decoder in the core, are done in niceemu; release 1,
-V1.0, waits for `make board-test` on a MEGA65 and the tag.
+machine code (`MP3CORE.BIN`). README.md is the plan; steps 1 to 5, the decoder, the core,
+`MP3.BAS`, the decoder in the core, and release 1, V1.0, are done, and
+the player works on a MEGA65.
 
 ## Layout
 

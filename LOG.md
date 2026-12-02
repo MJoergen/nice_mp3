@@ -21,6 +21,9 @@ board's counters, and the time with `TI`:
 
 `LOAD "MP3TEST/MP3CORE.BIN"` took 1708 ms.
 
+After `make board-install`, `RUN "MP3"` on the board browsed a folder
+of five songs and played them: it works.
+
 The CPI of the decoder is below pipecycles.py's 1.96, yet the share is
 above the estimate of step 4, 55 to 61 %. The card is the difference:
 S16.WAV, which decodes nothing, takes 59 % for its 176 KB a second,

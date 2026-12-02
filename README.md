@@ -6,13 +6,12 @@ It runs on the MEGA65, R3 and R6, under
 [NiceMonMEGA65](https://github.com/MJoergen/NiceMonMEGA65). It browses
 the folders of the SD card, and plays the MP3 files in them.
 
-> **Status: at step 5 of [the plan](#the-plan), release 1.** The
-> program is written and tested in `niceemu`: `MP3.BAS`, the browser,
-> and the core, which plays MP3 and WAV files, with seek and the
-> volume. On a MEGA65, the core plays 44.1 kHz stereo in real time, at
+> **Status: release 1, V1.0, is done ([the plan](#the-plan)).**
+> `MP3.BAS`, the browser, and the core, which plays MP3 and WAV files,
+> with seek and the volume, are tested in `niceemu` and work on a
+> MEGA65. There the core plays 44.1 kHz stereo in real time, at
 > 320 kbit/s too, in 64 to 73 % of the processor's time, as the board
-> counts it ([LOG.md](LOG.md)). The browser has not been tried on the
-> board yet.
+> counts it ([LOG.md](LOG.md)).
 
 ## What it needs
 
@@ -372,8 +371,8 @@ start.
 5. **Release 1.** `MP3.BAS` says V1.0, `make dist` builds the
    archive, and `make board-test` checks the core on the board: each
    file of `tests/board/` must play in real time with no underrun.
-   `make board-test` passed on a MEGA65 ([LOG.md](LOG.md)). Still
-   to do: the browser on the board, and the tag.
+   Done: `make board-test` passed on a MEGA65, the browser plays
+   there, and the tag is `V1.0` ([LOG.md](LOG.md)).
 
 ## Building and testing
 
@@ -449,8 +448,8 @@ so the test has underruns.
 2. Is BASIC's time between two calls of Play enough while it reads a
    large folder or a slow tag? The long work calls Play every 20 ms,
    and the redraw of the list takes about 8 ms ([LOG.md](LOG.md)), of
-   the 25 ms or so that the core leaves a round; it is to be seen with
-   the browser on the board.
+   the 25 ms or so that the core leaves a round. It is enough for a
+   folder of five songs on the board; a large folder is not tried yet.
 3. How long does `LOAD "MP3CORE.BIN"` take? 1.7 s on the board, for
    the core's 28K words ([LOG.md](LOG.md)). 13K of the words are its
    stack and its memory that starts as 0, which need not be loaded.
