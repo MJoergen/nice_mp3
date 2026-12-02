@@ -6,13 +6,12 @@ It runs on the MEGA65, R3 and R6, under
 [NiceMonMEGA65](https://github.com/MJoergen/NiceMonMEGA65). It browses
 the folders of the SD card, and plays the MP3 files in them.
 
-> **Status: at step 3 of [the plan](#the-plan).** The decoder is
-> written, in C, and measured: it keeps up with 44.1 kHz stereo in
-> about half of the processor's time ([LOG.md](LOG.md)). The core and
-> `MP3.BAS` are written too, and tested in `niceemu`: the browser, the
-> tags, the panel, and the keys work, but the core plays WAV files
-> only, as the decoder is not in it yet. RETURN on an MP3 file says
-> so. Nothing has run on the board yet.
+> **Status: at step 4 of [the plan](#the-plan).** The program is
+> written and tested in `niceemu`: `MP3.BAS`, the browser, and the
+> core, which plays MP3 and WAV files, with seek and the volume. The
+> core keeps up with 44.1 kHz stereo in 55 to 61 % of the processor's
+> time, as estimated from `niceemu`'s instructions ([LOG.md](LOG.md)).
+> Nothing has run on the board yet.
 
 ## What it needs
 
@@ -146,8 +145,11 @@ nothing.
 
 ## What it plays
 
-Release 1 plays MP3 files, and WAV files, as the core plays them
-already: PCM of 8 or 16 bits, mono or stereo, at 1000 to 48000 Hz.
+Release 1 plays MP3 files, and WAV files of PCM of 8 or 16 bits,
+mono or stereo, at 1000 to 48000 Hz. The core tells them by their
+first bytes, not by their names: a file that starts with `RIFF` is a
+WAV file, and any other an MP3 file, if a frame of MPEG audio is found
+in its first 16 KB after its ID3v2 tag.
 
 - MPEG-1 Layer III, at 32, 44.1, and 48 kHz, mono, stereo, joint
   stereo, and dual channel, at a constant or a variable bit rate, up to
@@ -160,7 +162,14 @@ already: PCM of 8 or 16 bits, mono or stereo, at 1000 to 48000 Hz.
 - MPEG-2 and MPEG-2.5 Layer III, the half and quarter rates of 8 to
   24 kHz, as the decoder is minimp3's, which has them. MPEG-2 is tested
   on conformance streams; MPEG-2.5 shares its code, but has no stream
-  in the tests. Layers I and II are not planned.
+  in the tests. Layers I and II are not planned; Open says so.
+- Seek finds the frame of a second from the table of a Xing header,
+  from the frames of a Xing or VBRI header, or from the bit rate of a
+  file of a constant one. In a file of a variable bit rate with neither
+  header, it takes the bytes in a straight line, so it lands about,
+  and the time shown after it is the second asked for, not the
+  frame's. The first frames after a seek, those whose bit reservoir
+  starts before it, are not played.
 
 
 ## Can it be written in BASIC?
@@ -240,10 +249,13 @@ IMDCT a fifth, and the Huffman decoding a few percent.
 ### How the two talk
 
 `MP3.BAS` sets `HIMEM = 0x16000`, and `LOAD`s `MP3CORE.BIN` above it:
-`CORE` is `0x16000`. The core of step 2, without the decoder, has
-about 4.8K words. The decoder adds some 25K words for its code, its
-tables, and its buffers, and BASIC keeps the rest, about 55K words, for
-its program, the list of names, and its strings.
+`CORE` is `0x16000`. The core has 28,057 words: 12.8K of code, and
+15.3K of memory, which holds the decoder's tables, 2.1K words, its
+state and buffers, the buffer of the file, 4K words, and the C stack,
+2K words. It must end below `0x1DC00`, BASIC's
+default `HIMEM` on the MEGA65, and `make core` checks that; 3,687 words
+are left. BASIC keeps the 57K words below `0x16000` for its program,
+the list of names, and its strings.
 
 The core has a table of jumps at its start, at fixed addresses,
 written `CORE + n` below, and BASIC calls them with `USR` (#179),
@@ -253,11 +265,11 @@ them.
 
 | Call | What it does |
 |---|---|
-| `USR(CORE)` | Init: finds the sample player and resets it. → the version of the core, 2, or -1 when there is no sample player. |
-| `USR(CORE + 1, A)` | Open: opens the file whose path is at `A`, one character a word up to a 0 word, as the monitor takes a name, and finds its first frame, or the samples of a WAV file. → the rate in Hz, or an error. |
+| `USR(CORE)` | Init: finds the sample player and resets it. → the version of the core, 3, or -1 when there is no sample player. |
+| `USR(CORE + 1, A)` | Open: opens the file whose path is at `A`, one character a word up to a 0 word, as the monitor takes a name, and finds its first frame after its ID3v2 tag and its Xing or VBRI frame, or the samples of a WAV file. → the rate in Hz, or an error. |
 | `USR(CORE + 2)` | Play: decodes and plays until the FIFO is full, or until about 50 ms have passed. → the seconds played, -1 at the end of the track, or an error. |
 | `USR(CORE + 3, P)` | Pause with `P` 1, and play on with 0. → 0. |
-| `USR(CORE + 4, S, N)` | Seek to the second `S`. `N` is the number of frames from the Xing header, which BASIC read, or 0 for a CBR file. → 0, or an error. |
+| `USR(CORE + 4, S, N)` | Seek to the second `S`. `N` is the number of frames from the Xing or VBRI header, which BASIC read, or 0 for a CBR file; the core reads the header itself too, and takes its own `N` when it found one. → 0, or an error. |
 | `USR(CORE + 5, V)` | The volume, 0 to 15, by which the core scales the samples: 3 dB a step, and 0 silent. → 0. |
 | `USR(CORE + 6)` | Stop: closes the track, and resets the sample player. → 0. |
 | `USR(CORE + 7)` | The underruns of the track: how often the FIFO ran dry before its end. |
@@ -275,11 +287,12 @@ which would read as the end of the track. The core's own are:
 |---|---|
 | -100 | No sample player, or no Init before. |
 | -101 | No track is open. |
-| -102 | Not a WAV file. |
+| -102 | Neither a WAV file nor MPEG audio. |
 | -103 | A WAV file that is not PCM of 8 or 16 bits, mono or stereo. |
 | -104 | A rate outside 1000 to 48000 Hz. |
 | -105 | A WAV file without samples. |
 | -106 | No card in the slot, while playing. |
+| -107 | MPEG audio of Layer I or II. |
 
 While a track plays, BASIC's main loop is:
 
@@ -292,8 +305,8 @@ DO
 LOOP
 ```
 
-Each round must end well within the FIFO's 93 ms. With a decoder at
-70 % of the time, BASIC has some 25 ms a round: enough for a key, and
+Each round must end well within the FIFO's 93 ms. With the core at
+55 to 61 % of the time, BASIC has some 35 ms a round: enough for a key, and
 a redraw of the list, about 8 ms ([LOG.md](LOG.md)). The work that
 takes longer, the reading of a folder, its sort, and the reading of a
 tag, calls Play itself every 20 ms, with a line in each of its loops:
@@ -323,9 +336,7 @@ start.
   URL and shows the progress. Internet radio, an MP3 stream over HTTP,
   is the same with the decoder in the loop instead of the card, if the
   network and the decoder together keep up.
-- **Other formats.** WAV is the easy one: no decoding, and it is the
-  first thing the core plays anyway (step 2 below). A tracker module
-  (MOD) is cheap. Ogg Vorbis and AAC are larger decoders than MP3, and
+- **Other formats.** A tracker module (MOD) is cheap. Ogg Vorbis and AAC are larger decoders than MP3, and
   their cost would need measuring first. FLAC needs no multiplications
   to speak of, but more bytes from the card a second.
 - **Playlists**, as `.m3u` files: read with `LINE INPUT#`, and saved
@@ -350,7 +361,11 @@ start.
    step 2. Done in `niceemu`, with the keys typed and the screens
    compared. It plays WAV files, and reads the tags and the formats of
    MP3 files, which play once the decoder is in the core.
-4. **The decoder in the core**, with seek and the volume.
+4. **The decoder in the core**, with seek and the volume. Done in
+   `niceemu`: the core plays the conformance streams to the sample of
+   the host build, and seeks by a Xing table, by the frames, and by the
+   bit rate. It takes 28M instructions a second of 44.1 kHz stereo at
+   128 kbit/s, and 31M at 320 kbit/s ([LOG.md](LOG.md)).
 5. **Release 1.**
 
 ## Building and testing
@@ -374,9 +389,16 @@ builds the core, `build/MP3CORE.BIN`. `make test` runs:
   BASIC loads it and calls each of its calls, and the screen must be
   as expected, and every sample that the sample player played, with
   `--pcm-wav`, the file's, at the volume set;
+- the core again, on MP3 files made of six conformance streams: three
+  played whole, whose samples must be the host build's, to the sample,
+  and three after a seek, by a Xing table, by the frames that BASIC
+  gives, and by the bit rate, whose samples must be the end of the
+  host build's, from the frame where the seek lands. The decoder does
+  not keep up at `niceemu`'s one step a microsecond, so these play with
+  underruns, which add only silence;
 - `MP3.BAS` under the ROM in `niceemu`, on a card image with folders,
   long names, tags of every version and encoding, Xing and VBRI
-  headers, and WAV files: each test of `tests/bas/` types its keys and
+  headers, and MP3 and WAV files: each test of `tests/bas/` types its keys and
   compares the screen at the end, and one compares the samples played
   too. CTRL-X halts the core, as `MP3.CFG` of the card has the line
   `TEST`, so that `niceemu` shows the screen.
@@ -392,24 +414,24 @@ instructions, per frame and per second of sound. Speed is measured in
 as a share of the processor's time on the board, through the cycles
 that nice_cpu's `bench/pipecycles.py` estimates.
 
-Still to come, with the decoder: `make size`, which checks the core
-against its room above `HIMEM`, and the tests with MP3 files. The board
-targets need a MEGA65 with that NiceMonMEGA65 and `ETH=IP`, as
-nice_chess's do.
+Still to come: the board targets, which need a MEGA65 with that
+NiceMonMEGA65 and `ETH=IP`, as nice_chess's do.
 
 ## Open questions
 
 1. Does the decoder fit in real time at 44.1 kHz stereo (step 1)?
-   Yes, in C, at 51 to 59 % of the processor ([LOG.md](LOG.md)). Its
-   cycles are estimated by a model of the pipelined core, not yet
-   counted on the board.
+   Yes, in C, at 51 to 59 % of the processor, and the core, which reads
+   the card and feeds the sample player too, at 55 to 61 %
+   ([LOG.md](LOG.md)). Its cycles are estimated by a model of the
+   pipelined core, not yet counted on the board.
 2. Is BASIC's time between two calls of Play enough while it reads a
    large folder or a slow tag? The long work calls Play every 20 ms,
    and the redraw of the list takes about 8 ms ([LOG.md](LOG.md)); it
    is to be seen with the decoder on the board.
 3. How long does `LOAD "MP3CORE.BIN"` take? About 1,540 instructions a
-   word: 7.3M for the core of step 2, and some 46M, about 0.9 s, for a
-   core of 30K words ([LOG.md](LOG.md)).
+   word, so some 43M for the core's 28K words, about 0.9 s on the board
+   ([LOG.md](LOG.md)). 13K of the words are its stack and its memory
+   that starts as 0, which need not be loaded.
 4. Where should the music live: anywhere under `NICE`, as above, or
    should the ROM's folder be widened for this program?
 5. Is one screen, with the list and the panel together, better than a

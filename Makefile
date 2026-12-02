@@ -59,14 +59,17 @@ NICEFLAGS = -O 2 -D NDEBUG --no-bounds-checks --trust-alignment --byte-windows \
 # after the jump table of core.nasm, with the monitor's stubs and the
 # runtime library. Its memory is reserved up to __heap_base, which
 # holds the static data that starts as 0 (tools/heap_base.py).
-CORE_SRC   = src/core/core.c
-CORE_H     = src/core/core.h
+CORE_SRC   = src/core/core.c $(DEC)
+CORE_H     = src/core/core.h $(DECH)
 LIBC       = $(NICE_CPU)/runtime/libc
 CORE_CLANG = $${CLANG:-clang} --target=wasm32 -mbulk-memory -mtail-call -O2 -W -Wall -Wextra -Werror \
-             -ffreestanding -nostdlibinc -isystem $(LIBC)/include -I$(NICEMON)/monitor -Isrc/core \
+             -ffreestanding -nostdlibinc -isystem $(LIBC)/include -I$(NICEMON)/monitor -Isrc/core -Isrc/decoder -DNDEBUG \
              -nostdlib -Wl,--no-entry -Wl,--allow-undefined -Wl,--stack-first \
-             -Wl,-z,stack-size=4096 -Wl,--initial-memory=65536 -Wl,--export=__heap_base
+             -Wl,-z,stack-size=8192 -Wl,--initial-memory=65536 -Wl,--export=__heap_base
 CORE_WASM  = --library core --no-bounds-checks --trust-alignment --byte-windows
+# The core must end below BASIC's default HIMEM on the MEGA65's 128K
+# words, the top of the room that a program's HIMEM may give it.
+CORE_TOP   = 0x1DC00
 # The ROM of the monitor and BASIC, as NiceMonMEGA65's own tests run it.
 ROM        = $(NICEMON)/build/rom_test.bin
 
@@ -165,6 +168,10 @@ build/MP3CORE.BIN: $(CORE_SRC) $(CORE_H) src/core/core.nasm tools/heap_base.py M
 	  > build/core/full.nasm
 	$(PYTHON) $(NICE_CPU)/assembler/niceasm.py --symbols build/core/MP3CORE.sym -o $@ build/core/full.nasm
 	@! grep -qiE "\b(f32|f64)\." build/core/core_wasm.nasm || { echo "FAIL core: floating point"; rm $@; exit 1; }
+	@end=$$(tail -1 $@ | cut -d' ' -f1); \
+	  if [ $$((0x$$end)) -ge $$(($(CORE_TOP))) ]; then \
+	    echo "FAIL core: it ends at $$end, past BASIC's default HIMEM, $(CORE_TOP)"; rm $@; exit 1; fi; \
+	  echo "MP3CORE.BIN: $$((0x$$end + 1 - 0x16000)) words, $$(($(CORE_TOP) - 0x$$end - 1)) left below $(CORE_TOP)"
 
 tables:
 	$(PYTHON) tools/mktables.py > src/decoder/mp3tab.h
@@ -222,21 +229,49 @@ CORE_RUN   = $(NICEEMU) -s -n $(CORE_STEPS) --step-time
 # size of the core, which LOAD prints.
 CORE_SCREEN = sed -n -e 's/^|\(Words loaded:\) [0-9]*, \([0-9A-F]*\) to .*/\1 \2/p' \
               -e '/^|RUN$$/,/^|READY\.$$/s/^|//p'
+# mp3.bas: the MP3 files of the card, decoded with underruns, as the
+# decoder does not keep up at a step a microsecond. Its output is longer
+# than the screen, so it is taken from the console, from RUN to READY.
+# The rate of --pcm-wav is the first track's, and niceemu says so when
+# the next track has another; check.py reads the samples alone.
+MP3_STEPS  = 450000000
+MP3_SCREEN = tr -d '\r' | sed -n '/^RUN$$/,/^READY\.$$/{s/^\(Words loaded:\) [0-9]*, \([0-9A-F]*\) to .*/\1 \2/;p}'
 
-core-test: build/MP3CORE.BIN $(ROM) $(NICEEMU) tests/core/card.py tests/core/check.py \
+core-test: build/test/core-play.ok build/test/core-mp3.ok
+
+build/test/core.img: build/MP3CORE.BIN tests/core/card.py $(foreach v,l3-hecommon M2L3_compl24 \
+                     l3-he_free l3-compl l3-test46 l3-test45,deps/vectors/$(v).bit)
+	@mkdir -p $(@D)
+	@$(PYTHON) tests/core/card.py $@ build/MP3CORE.BIN deps/vectors
+
+build/test/core-play.ok: build/test/core.img $(ROM) $(NICEEMU) tests/core/check.py \
            tests/core/play.bas tests/core/play.expected tests/core/none.bas tests/core/none.expected
-	@mkdir -p build/test
-	@$(PYTHON) tests/core/card.py build/test/core.img build/MP3CORE.BIN
+	@cp --sparse=always build/test/core.img build/test/play.img
 	@{ tr '\n' '\r' < tests/core/play.bas; printf 'HALT\r'; } > build/test/play.txt
-	@$(CORE_RUN) -i build/test/play.txt --sd0 build/test/core.img --pcm-wav build/test/play.wav \
+	@$(CORE_RUN) -i build/test/play.txt --sd0 build/test/play.img --pcm-wav build/test/play.wav \
 	  $(ROM) | $(CORE_SCREEN) > build/test/play.out
 	@diff -u tests/core/play.expected build/test/play.out || { echo "FAIL core: play"; exit 1; }
 	@$(PYTHON) tests/core/check.py build/test/play.wav
 	@{ tr '\n' '\r' < tests/core/none.bas; printf 'HALT\r'; } > build/test/none.txt
-	@$(CORE_RUN) -i build/test/none.txt --sd0 build/test/core.img --no-sound \
+	@$(CORE_RUN) -i build/test/none.txt --sd0 build/test/play.img --no-sound \
 	  $(ROM) | $(CORE_SCREEN) > build/test/none.out
 	@diff -u tests/core/none.expected build/test/none.out || { echo "FAIL core: none"; exit 1; }
+	@rm -f build/test/play.img build/test/play.wav
 	@echo "PASS core: play and none"
+	@touch $@
+
+build/test/core-mp3.ok: build/test/core.img build/decode $(ROM) $(NICEEMU) tests/core/check.py \
+           tests/core/mp3.bas tests/core/mp3.expected
+	@cp --sparse=always build/test/core.img build/test/mp3.img
+	@{ tr '\n' '\r' < tests/core/mp3.bas; printf 'RUN\rHALT\r'; } > build/test/mp3.txt
+	@$(NICEEMU) -n $(MP3_STEPS) --step-time -i build/test/mp3.txt --sd0 build/test/mp3.img \
+	  --pcm-wav build/test/mp3.wav $(ROM) 2> build/test/mp3.err | $(MP3_SCREEN) > build/test/mp3.out
+	@! grep -v "the rate changed after the first sample" build/test/mp3.err >&2
+	@diff -u tests/core/mp3.expected build/test/mp3.out || { echo "FAIL core: mp3"; exit 1; }
+	@$(PYTHON) tests/core/check.py build/test/mp3.wav build/decode deps/vectors
+	@rm -f build/test/mp3.img build/test/mp3.wav
+	@echo "PASS core: mp3"
+	@touch $@
 
 # MP3.BAS under the ROM in niceemu, on a card that tests/bas/card.py
 # makes: for each test, the keys of tests/bas/NAME.keys typed

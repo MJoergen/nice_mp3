@@ -1,2 +1,3 @@
-# RETURN on an MP3 file: this core plays WAV files only
-down ret wait:50 down down ret wait:50 halt
+# RETURN on 01 of Jazz: 01 and 02, which are short, play with underruns
+# at 1 MIPS, and 03 plays at the halt
+down ret wait:50 down down ret halt

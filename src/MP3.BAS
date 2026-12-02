@@ -4,7 +4,8 @@
 40 LOAD "MP3CORE.BIN"
 50 IF FE THEN PRINT "MP3CORE.BIN: "; EM$: END
 60 C = 0x16000: CP = C + 16: VN$ = "V0.1"
-70 IF USR(C) < 2 THEN PRINT "No sample player: nice_mp3 needs NiceMonMEGA65 V3.1": END
+70 R = USR(C): IF R < 0 THEN PRINT "No sample player: nice_mp3 needs NiceMonMEGA65 V3.1": END
+75 IF R < 3 THEN PRINT "MP3CORE.BIN is older than MP3.BAS": END
 80 PROCSETUP: PROCCFG: PROCFIRST: PROCDRAW: PROCCUR
 90 REM the main loop: the sound first, then a key, then the work that waits
 100 DO
@@ -620,12 +621,13 @@
 8750 = A$ + ":" + RIGHT$("0" + STR$(S MOD 60), 2)
 8760 REM the message of an error of the core
 8770 DEF FNERR$(R)
-8780   IF R = -102 AND GK = 1 THEN = "This core plays WAV files; MP3 files come with the decoder"
+8780   IF R = -102 AND GK = 1 THEN = "Not an MP3 file"
 8790   IF R = -102 THEN = "Not a WAV file"
 8800   IF R = -103 THEN = "Not PCM of 8 or 16 bits, mono or stereo"
 8810   IF R = -104 THEN = "A rate outside 1000 to 48000 Hz"
 8820   IF R = -105 THEN = "A WAV file without samples"
 8830   IF R = -106 THEN = "No card in the slot"
+8835   IF R = -107 THEN = "MPEG Layer I or II, which nice_mp3 does not play"
 8840   IF R <= -100 THEN = "Error " + STR$(-R) + " of the core"
 8850 = "File error " + STR$(-R)
 8860 REM

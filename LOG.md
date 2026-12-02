@@ -2,6 +2,48 @@
 
 Investigations: measurements, and the options weighed. Newest first.
 
+## 2026-12-02: the decoder in the core (step 4)
+
+**The bytes of the file.** mon_fs_read writes a byte a word through
+the address it is given. The core gives it the address of its buffer
+of bytes in the byte window of DEVICES.md §9, 0x20000000 and 4 times
+the word address that mon_words gives, and the byte in the word. So
+each word that the monitor writes is one byte of the buffer, and the
+decoder reads the bytes where they land, with no copy. The buffer is
+16 KB, filled again below 8 KB, as decbench's, so that a frame of a
+free format, 2304 bytes, and the headers after it are always there.
+
+**Measured** in niceemu, in instructions, playing the excerpts of
+step 1 through the core, from BASIC's loop of Play, with underruns, so
+that it never waits:
+
+| File | Instructions a second | Of 100 MHz, at CPI 1.96 |
+|---|---|---|
+| A song, 128 kbit/s, 30 s | 28.0 M | 55 % |
+| The same at 320 kbit/s | 31.1 M | 61 % |
+
+The decoder alone took 26.1M and 27.7M for such songs (step 1). The
+rest is the reading of the card, about 46 instructions a byte, 0.7M a
+second at 128 kbit/s and 1.8M at 320 kbit/s, and the samples into the
+FIFO, about 0.7M. The CPI of the decoder stands for all of it.
+
+**The size.** The core has 28,057 words, from 0x16000 to 0x1CD98:
+12.8K of code and 15.3K of memory, of which 2.1K are the tables and
+13.2K the stack and what starts as 0. 3,687 words are left below
+0x1DC00. LOAD takes about 43M instructions, 0.9 s on the board, of
+which the 13.2K words of zeros are some 20M. A LOAD of only the words
+that are not 0 at the start would need core_init to clear the memory
+that C expects as 0; it is left for when the time matters.
+
+**Seek.** The first frames after a seek do not play: those whose bit
+reservoir starts before the frame of the seek, up to 511 bytes back,
+which are 3 frames at 64 kbit/s and 48 kHz. The test of the core
+lands, for each of its three seeks, within 4 frames after the frame
+that the core's arithmetic gives. A test that looks for the samples
+after a seek in the stream needs a stream that does not repeat:
+l3-he_48khz and l3-he_32khz repeat every 576 samples, so the test
+uses l3-test45 and l3-test46, which are MPEG-2 at 22.05 kHz.
+
 ## 2026-12-02: MP3.BAS, the browser (step 3)
 
 **What BASIC V3.1 takes.** Four things shaped the program:

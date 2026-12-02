@@ -2,10 +2,9 @@
 
 nice_mp3 is an MP3 player for the NICE platform, under NiceMonMEGA65 on
 the MEGA65: a browser in BASIC (`MP3.BAS`) and a decoder and player in
-machine code (`MP3CORE.BIN`). README.md is the plan; step 1, the decoder,
-step 2, the core without the decoder, which plays WAV files, and
-step 3, `MP3.BAS`, are done in niceemu; step 4 puts the decoder in the
-core.
+machine code (`MP3CORE.BIN`). README.md is the plan; steps 1 to 4, the decoder, the core,
+`MP3.BAS`, and the decoder in the core, are done in niceemu; release 1
+needs the board.
 
 ## Layout
 
@@ -15,10 +14,12 @@ core.
   `mp3tab.h` is written by `tools/mktables.py` (`make tables`);
   `huffman.h` is minimp3's tables, unchanged.
 - `src/core/`: the core, `MP3CORE.BIN`: `core.nasm`, the jump table at
-  `CORE` (0x16000) and the runtime's vectors, then `core.c`, translated
-  as nicewasm's library module `core`, so that its state lasts from one
-  `USR` call to the next; `core.h` has its results. The calls are the
-  README's table, "How the two talk".
+  `CORE` (0x16000) and the runtime's vectors, then `core.c` and the
+  decoder, translated as nicewasm's library module `core`, so that its
+  state lasts from one `USR` call to the next; `core.h` has its
+  results. The calls are the README's table, "How the two talk".
+  `make core` fails when the core reaches BASIC's default HIMEM,
+  0x1DC00.
 - `src/MP3.BAS`: the browser, in NiceMonMEGA65's BASIC: the folders,
   the tags and formats, the panel, the keys, the play order, and
   `MP3.CFG`. Variables avoid BASIC's keywords (`IP`, `ON`, `PI`, `TI`,
@@ -36,8 +37,10 @@ core.
   `NAME.expected` the screen at its end, `check.py` checks the samples
   of `play`, and `quit.cfg` the `MP3.CFG` of `quit`.
 - `tests/core/`: the core's test: `card.py` makes the card image,
-  `play.bas` and `none.bas` are typed into BASIC, `*.expected` are
-  their screens, and `check.py` checks the samples played.
+  with WAV files and MP3 files made of conformance streams, `play.bas`,
+  `none.bas`, and `mp3.bas` are typed into BASIC, `*.expected` are
+  their screens, and `check.py` checks the samples played, those of
+  `mp3.bas` against `build/decode`.
 - `tests/vectors.sha256`: the sums of the conformance streams.
 - `LOG.md`: investigations (measurements, options weighed), newest
   first, dated.
