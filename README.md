@@ -32,8 +32,10 @@ the folders of the SD card, and plays the MP3 files in them.
 ## Installing
 
 On a PC, copy the two files of a release into `NICE`, and the music
-into a folder below it. Until there is a release, they are
-`src/MP3.BAS` and `build/MP3CORE.BIN`, which `make core` builds:
+into a folder below it. `make dist` builds the release's archive,
+`build/dist/nice_mp3-V1.0.tar.gz`, with the two files, this README,
+and the release notes. Without a PC slot, `make board-install
+ETH=IP` copies the two files over the board's Ethernet port:
 
     NICE/MP3.BAS          the program, in BASIC
     NICE/MP3CORE.BIN      the decoder and the player, in machine code
@@ -64,7 +66,7 @@ a track plays.
 The browser, while a track plays:
 
 ```
- nice_mp3 V0.1                                          NICE/MUSIC/Miles Davis
+ nice_mp3 V1.0                                          NICE/MUSIC/Miles Davis
  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
    ..                                                                   <DIR>
    Bonus tracks/                                                        <DIR>
@@ -366,7 +368,10 @@ start.
    the host build, and seeks by a Xing table, by the frames, and by the
    bit rate. It takes 28M instructions a second of 44.1 kHz stereo at
    128 kbit/s, and 31M at 320 kbit/s ([LOG.md](LOG.md)).
-5. **Release 1.**
+5. **Release 1.** `MP3.BAS` says V1.0, `make dist` builds the
+   archive, and `make board-test` checks the core on the board: each
+   file of `tests/board/` must play in real time with no underrun.
+   Still to do: `make board-test` on a MEGA65, and the tag.
 
 ## Building and testing
 
@@ -414,8 +419,22 @@ instructions, per frame and per second of sound. Speed is measured in
 as a share of the processor's time on the board, through the cycles
 that nice_cpu's `bench/pipecycles.py` estimates.
 
-Still to come: the board targets, which need a MEGA65 with that
-NiceMonMEGA65 and `ETH=IP`, as nice_chess's do.
+On the MEGA65, with NiceMonMEGA65 V3.1 and `ETH=IP`, its Ethernet
+port, or `PORT=/dev/ttyUSBn`, its debug UART:
+
+- `make board-test` copies the core and six test files into
+  `NICE/MP3TEST` of the board's card, with `nicemon.py sd`, and types
+  `tests/board/board.bas` into BASIC, which plays each file and prints
+  its underruns, the share of the processor in Play, and the cycles an
+  instruction there, as the board counts them. Every file must play in
+  about its length, with no underrun. Two of the files are pink noise
+  that ffmpeg encodes with LAME, at 320 kbit/s and at a variable bit
+  rate.
+- `make board-install` copies `MP3.BAS` and `MP3CORE.BIN` into `NICE`.
+
+`TCP=PORT` runs either on `niceemu --link PORT --sd0 IMG` instead, to
+check the targets without a board; `niceemu` does not keep up there,
+so the test has underruns.
 
 ## Open questions
 

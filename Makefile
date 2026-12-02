@@ -19,6 +19,19 @@ PYTHON   ?= python3
 CC       ?= cc
 
 NICEBUILD   = $(PYTHON) $(NICE_CPU)/translator/nicebuild.py
+NICEMON_PY  = $(PYTHON) $(NICEMON)/tools/nicemon.py
+
+# The release: VERSION must be MP3.BAS's VN$.
+VERSION = V1.0
+DIST    = build/dist
+
+# How to reach the board: ETH=IP or PORT=DEVICE, as NiceMonMEGA65's tools
+# take them, or TCP=PORT for niceemu --link PORT --sd0 IMG, which runs
+# the board's targets without a board, with the ROM loaded by the tool.
+# Only the board's targets need one.
+BOARDLINK = $(if $(ETH),--eth $(ETH),$(if $(PORT),--port $(PORT),$(if $(TCP),--tcp $(TCP),\
+            $(error ETH=IP, PORT=DEVICE, or TCP=PORT names the board))))
+BOARDROM  = $(if $(TCP),--rom $(ROM))
 RELEASE_URL = https://github.com/MJoergen/nice_cpu/releases/download/$(NICE_CPU_TAG)
 NICEEMU_TGZ = niceemu-$(NICE_CPU_TAG)-x86_64-linux.tar.gz
 MINIMP3_RAW = https://raw.githubusercontent.com/lieff/minimp3/$(MINIMP3_COMMIT)
@@ -73,6 +86,7 @@ CORE_TOP   = 0x1DC00
 # The ROM of the monitor and BASIC, as NiceMonMEGA65's own tests run it.
 ROM        = $(NICEMON)/build/rom_test.bin
 
+.PHONY: board-test board-install dist
 .PHONY: help all deps core test unit-test host-test ub-test nice-test core-test bas-test bench tables clean distclean
 
 help:
@@ -91,8 +105,15 @@ help:
 	@echo "                   (make -j runs the tests side by side)"
 	@echo "  make bench FILE=x.mp3   decode a file on niceemu and count the instructions"
 	@echo "  make tables      write src/decoder/mp3tab.h again (tools/mktables.py)"
+	@echo "  make dist        build/dist/nice_mp3-$(VERSION).tar.gz: MP3.BAS, MP3CORE.BIN, and the docs"
 	@echo "  make clean       remove build/"
 	@echo "  make distclean   remove build/ and deps/"
+	@echo ""
+	@echo "On the MEGA65 with NiceMonMEGA65 $(NICE_CPU_TAG), with ETH=IP (its Ethernet port) or"
+	@echo "PORT=/dev/ttyUSBn (its debug UART); TCP=PORT drives niceemu --link PORT instead:"
+	@echo "  make board-test     copy the core and test files to NICE/MP3TEST of its card, and"
+	@echo "                      play each in real time: no underrun, and the share of Play"
+	@echo "  make board-install  copy MP3.BAS and MP3CORE.BIN into NICE of its card"
 
 all: build/decode build/refdecode build/decbench build/decbench.bin build/MP3CORE.BIN
 
@@ -309,6 +330,41 @@ build/test/bas-%.ok: tests/bas/%.keys tests/bas/%.expected tests/bas/keys.py tes
 bench: build/decbench.bin $(NICEEMU)
 	@test -n "$(FILE)" || { echo "make bench FILE=x.mp3"; exit 2; }
 	@$(NICEEMU) --input "$(FILE)" build/decbench.bin | head -4
+
+# ---- The board and the release ----
+
+# The files of the board's test (tests/board/files.py); the noise needs
+# ffmpeg with libmp3lame.
+BOARD_FILES = SIN.MP3 HE44.MP3 M2.MP3 N320.MP3 N128.MP3 S16.WAV
+
+build/board/files.ok: tests/board/files.py $(foreach v,l3-sin1k0db l3-he_44khz M2L3_noise,deps/vectors/$(v).bit)
+	@$(PYTHON) tests/board/files.py build/board deps/vectors
+	@touch $@
+
+# The core and the files into NICE/MP3TEST, then board.bas typed into
+# BASIC, which plays each file, and check.py on what it prints.
+board-test: build/MP3CORE.BIN build/board/files.ok
+	$(NICEMON_PY) sd $(BOARDLINK) mkdir MP3TEST
+	@for f in build/MP3CORE.BIN $(addprefix build/board/,$(BOARD_FILES)); do \
+	  $(NICEMON_PY) sd $(BOARDLINK) put $$f MP3TEST/ || exit 1; done
+	$(NICEMON_PY) run $(BOARDLINK) $(BOARDROM) --bas --timeout 300 tests/board/board.bas < /dev/null \
+	  | $(PYTHON) tests/board/check.py
+
+board-install: build/MP3CORE.BIN
+	$(NICEMON_PY) sd $(BOARDLINK) put src/MP3.BAS MP3.BAS
+	$(NICEMON_PY) sd $(BOARDLINK) put build/MP3CORE.BIN MP3CORE.BIN
+
+dist: build/MP3CORE.BIN src/MP3.BAS README.md RELEASE_NOTES.md LICENSE
+	@grep -q 'VN\$$ = "$(VERSION)"' src/MP3.BAS || \
+	  { echo "FAIL dist: VN\$$ of MP3.BAS is not $(VERSION)"; exit 1; }
+	@grep -q '^## $(VERSION)' RELEASE_NOTES.md || \
+	  { echo "FAIL dist: RELEASE_NOTES.md has no section $(VERSION)"; exit 1; }
+	rm -rf $(DIST)
+	mkdir -p $(DIST)/nice_mp3-$(VERSION)
+	cp src/MP3.BAS build/MP3CORE.BIN README.md RELEASE_NOTES.md LICENSE $(DIST)/nice_mp3-$(VERSION)/
+	tar czf $(DIST)/nice_mp3-$(VERSION).tar.gz -C $(DIST) --owner=0 --group=0 nice_mp3-$(VERSION)
+	cd $(DIST) && sha256sum nice_mp3-$(VERSION).tar.gz > SHA256SUMS
+	@echo "$(DIST)/nice_mp3-$(VERSION).tar.gz"
 
 clean:
 	rm -rf build

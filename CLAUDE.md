@@ -3,8 +3,8 @@
 nice_mp3 is an MP3 player for the NICE platform, under NiceMonMEGA65 on
 the MEGA65: a browser in BASIC (`MP3.BAS`) and a decoder and player in
 machine code (`MP3CORE.BIN`). README.md is the plan; steps 1 to 4, the decoder, the core,
-`MP3.BAS`, and the decoder in the core, are done in niceemu; release 1
-needs the board.
+`MP3.BAS`, and the decoder in the core, are done in niceemu; release 1,
+V1.0, waits for `make board-test` on a MEGA65 and the tag.
 
 ## Layout
 
@@ -41,6 +41,11 @@ needs the board.
   `none.bas`, and `mp3.bas` are typed into BASIC, `*.expected` are
   their screens, and `check.py` checks the samples played, those of
   `mp3.bas` against `build/decode`.
+- `tests/board/`: the board's test: `files.py` makes its files,
+  `board.bas` plays them on the board, and `check.py` checks what it
+  prints.
+- `RELEASE_NOTES.md`: a section a release; `make dist` needs the one
+  of `VERSION`, which must be `MP3.BAS`'s `VN$`.
 - `tests/vectors.sha256`: the sums of the conformance streams.
 - `LOG.md`: investigations (measurements, options weighed), newest
   first, dated.
@@ -62,6 +67,8 @@ needs the board.
     make core           # build/MP3CORE.BIN
     make -j test        # host, UBSan, NICE, core, and MP3.BAS tests; run after every change
     make bench FILE=x.mp3   # instructions of decoding a file in niceemu
+    make dist           # build/dist/nice_mp3-VERSION.tar.gz
+    make board-test ETH=IP  # the core on the MEGA65 (TCP=PORT: niceemu --link)
 
 ## Conventions
 
