@@ -6,15 +6,13 @@ It runs on the MEGA65, R3 and R6, under
 [NiceMonMEGA65](https://github.com/MJoergen/NiceMonMEGA65). It browses
 the folders of the SD card, and plays the MP3 files in them.
 
-> **Status: a proposal, at step 2 of [the plan](#the-plan).** The
-> decoder is written, in C, and measured: it keeps up with 44.1 kHz
-> stereo in about half of the processor's time ([LOG.md](LOG.md)). The
-> core is written too, with every call of the table below, but it
-> plays WAV files only, as the decoder is not in it yet. The rest of
-> this README describes the program as planned: the user interface,
-> how the work is split between BASIC and machine code, and the steps
-> to get there. It is here to be argued with. Where it says "is" of
-> anything but the decoder and the core, read "would be".
+> **Status: at step 3 of [the plan](#the-plan).** The decoder is
+> written, in C, and measured: it keeps up with 44.1 kHz stereo in
+> about half of the processor's time ([LOG.md](LOG.md)). The core and
+> `MP3.BAS` are written too, and tested in `niceemu`: the browser, the
+> tags, the panel, and the keys work, but the core plays WAV files
+> only, as the decoder is not in it yet. RETURN on an MP3 file says
+> so. Nothing has run on the board yet.
 
 ## What it needs
 
@@ -35,15 +33,18 @@ the folders of the SD card, and plays the MP3 files in them.
 ## Installing
 
 On a PC, copy the two files of a release into `NICE`, and the music
-into a folder below it:
+into a folder below it. Until there is a release, they are
+`src/MP3.BAS` and `build/MP3CORE.BIN`, which `make core` builds:
 
     NICE/MP3.BAS          the program, in BASIC
     NICE/MP3CORE.BIN      the decoder and the player, in machine code
     NICE/MUSIC/...        your MP3 files, in folders as you like
 
 The program writes one file of its own, `NICE/MP3.CFG`, with the
-folder, the volume, and the modes of repeat and shuffle, so that the
-next start goes on where the last one stopped.
+folder, the volume, and the modes of repeat and shuffle, a line each,
+so that the next start goes on where the last one stopped. A fifth
+line `TEST` is for the tests: it makes CTRL-X halt the core, so that
+`niceemu` shows the screen.
 
 At BASIC's `READY.` on the MEGA65:
 
@@ -86,24 +87,31 @@ The browser, while a track plays:
           ██████████████▌                                        2:13 / 9:22
           MPEG-1 Layer III  320 kbit/s  44.1 kHz  stereo      volume ████▌
  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
- ↑↓ choose  RETURN play/open  DEL back  SPACE pause  ←→ seek  N P next/prev
- + - volume  R repeat  Z shuffle  H help  Q quit
+ ↑↓ choose  RETURN play/open  DEL back  SPACE pause  ←→ < > seek  n p next/prev
+ + - volume  s stop  r repeat  z shuffle  h help  q quit
 ```
 
-- `>` is the cursor, a row with another background color. `♪` marks
-  the track that plays. (The font has no `♪`; it is a glyph of the
-  font RAM that the program loads, or a plain `*`.)
+- `>` is the cursor, a row with a blue background. `*` marks the
+  track that plays; the picture above has a `♪`, which the font does
+  not have.
 - The list shows the folders first, then the files, each by name. A
   name is the long name, up to 66 columns, and cut with `...` beyond.
   A character outside ASCII shows as `?`, as the ROM gives it.
-- Files that are not MP3 files are shown dimmed, and RETURN on one does
-  nothing. Hidden files and folders, and those whose name starts with a
-  dot, are not shown.
-- The panel shows the title and the artist from the file's ID3v2 tag,
-  or the file's name when it has none, the time played and the length,
-  and the format. The length of a file with a variable bit rate comes
-  from its Xing or VBRI header, or else is estimated, and shown as
-  `~9:20`.
+- Files that are not MP3 or WAV files are shown dimmed, and RETURN on
+  one does nothing. Files and folders whose name starts with a dot are
+  not shown. `DIR$` does not tell a hidden file, so one without a dot
+  is shown.
+- The panel shows the title, the artist, the album, and the year from
+  the file's ID3v2 tag, or else from its ID3v1 tag, or the file's name
+  when it has neither, the time played and the length, and the format.
+  The length of a file with a variable bit rate comes from its Xing or
+  VBRI header. Without one, it is the size over the bit rate of the
+  first frame, and shown as `~9:20` when the second frame has another
+  bit rate. A WAV file's comes from its data chunk.
+- BASIC takes a path of up to 80 characters for its files and folders.
+  So the panel shows no tag of a file whose path is longer, though it
+  plays, as the core takes 255, and a folder whose path is longer
+  cannot be listed.
 - With nothing playing, the panel shows the file under the cursor: its
   tag and format, read when the cursor stops on it.
 - An error is shown in the panel's top row, in red, such as
@@ -116,36 +124,39 @@ The browser, while a track plays:
 |---|---|
 | ↑ ↓ | Moves the cursor. |
 | Page Up, Page Down | Moves the cursor by a page. On the MEGA65 these are CTRL and MEGA with CRSR↑ and CRSR↓. |
-| HOME | Moves the cursor to the first row. |
-| A letter or digit | Moves the cursor to the next name that starts with it. |
+| CLR/HOME | Moves the cursor to the first row. |
+| A capital letter or a digit | Moves the cursor to the next name that starts with it, in either case. The small letters are the commands below, so a letter takes SHIFT. |
 | RETURN | Opens the folder under the cursor, or plays the file. Play goes on with the next files of the folder. |
 | DEL | Goes back to the folder above, with the cursor on the folder just left. In `NICE` it does nothing. |
 | SPACE | Pauses the track, or goes on with it. |
-| S | Stops the track. |
-| ← → | Goes back or on 10 seconds in the track. With SHIFT, 60 seconds. |
-| N, P | The next or the previous track of the folder. P after the first 3 seconds of a track starts it again. |
-| + - | The volume, in 16 steps. |
-| R | Repeat: off, the folder, or the track. |
-| Z | Shuffle the folder's tracks, on or off. |
-| H | A page of help over the list. Any key leaves it. |
-| Q | Stops the sound, writes `MP3.CFG`, clears the screen, and returns to BASIC's `READY.`. |
+| s | Stops the track. |
+| ← → | Goes back or on 10 seconds in the track. Past the end, the next track plays. |
+| < > | The same by 60 seconds. SHIFT with ← or → gives the other cursor key on the MEGA65, so it cannot be the 60 seconds. |
+| n, p | The next or the previous track of the folder. p after the first 3 seconds of a track starts it again. |
+| + - | The volume, in 16 steps of 3 dB. `=` is `+` too. |
+| r | Repeat: off, the folder, or the track. |
+| z | Shuffle the folder's tracks, on or off. |
+| h | A page of help over the list. Any key leaves it. |
+| q | Stops the sound, writes `MP3.CFG`, clears the screen, and returns to BASIC's `READY.`. |
 
 The keys work while a track plays. The track plays on while the
-browser shows another folder, and N and P then follow the folder that
-the track is in.
+browser shows another folder, and n and p then follow the folder that
+the track is in. The other control codes and function keys do
+nothing.
 
 ## What it plays
 
-Release 1 plays MP3 files only:
+Release 1 plays MP3 files, and WAV files, as the core plays them
+already: PCM of 8 or 16 bits, mono or stereo, at 1000 to 48000 Hz.
 
 - MPEG-1 Layer III, at 32, 44.1, and 48 kHz, mono, stereo, joint
   stereo, and dual channel, at a constant or a variable bit rate, up to
   320 kbit/s.
-- An ID3v2 tag at the start is read for the title, the artist, the
-  album, and the year. Other frames of the tag, and pictures, are
-  passed over. An ID3v1 tag, in the last 128 bytes of a file, needs a
-  `SEEK`, which #180 leaves open; without it, a file with only an
-  ID3v1 tag shows its name.
+- An ID3v2 tag at the start, of version 2.2, 2.3, or 2.4, is read for
+  the title, the artist, the album, and the year, in Latin-1, UTF-16,
+  or UTF-8, with `?` for a character outside ASCII. Other frames of the
+  tag, and pictures, are passed over with `SEEK#`. An ID3v1 tag, in
+  the last 128 bytes of a file, gives what the ID3v2 tag does not.
 - MPEG-2 and MPEG-2.5 Layer III, the half and quarter rates of 8 to
   24 kHz, as the decoder is minimp3's, which has them. MPEG-2 is tested
   on conformance streams; MPEG-2.5 shares its code, but has no stream
@@ -170,19 +181,19 @@ the time in microseconds.
 **BASIC reads the folders and the files** (#180):
 
 - **A folder** is a loop of `DIR$`, which gives each name, a folder's
-  with a `/` after it, into an array of strings, sorted in BASIC. A
-  shell sort of 200 names is some 3000 comparisons, a few tenths of a
-  second at worst. The list holds up to 500 names.
+  with a `/` after it, into an array of strings, sorted in BASIC by an
+  array of indexes, so that no string moves. A shell sort of 200 names
+  is some 3000 comparisons, a few tenths of a second at worst. The list
+  holds up to 500 names. The names sort by their bytes, so capitals
+  come before small letters.
 - **A file's size** is `LOF`.
-- **A tag** is read with `GET#` and `BGET`. An ID3v2 tag starts with
+- **A tag** is read with `BGET` and `SEEK#`. An ID3v2 tag starts with
   10 bytes: `ID3`, the version, the flags, and its size in four bytes
-  of 7 bits each, which `AND` and `<<` put together. Its frames follow,
+  of 7 bits each, which `AND` and `*` put together. Its frames follow,
   each with an ID of four characters and a size; BASIC keeps `TIT2`,
   `TPE1`, `TALB`, and `TYER` or `TDRC`, and stops once it has them.
-  There is no `SEEK` yet, so a frame passed over is read and dropped,
-  byte by byte. A picture of 100 KB before the title would take a
-  second or more, so BASIC gives up on a tag after 4 KB, and the panel
-  shows the file's name.
+  `SEEK#` jumps over the frames it passes over, so a picture before the
+  title costs nothing.
 - **The format** is in the first frame's header after the tag: 4
   bytes of bit fields, for the version, the layer, the bit rate, the
   rate, and the mode, which `>>` and `AND` take apart. A Xing or VBRI
@@ -215,7 +226,7 @@ So the split is:
 
 | Part | Language | What it does |
 |---|---|---|
-| `MP3.BAS` | BASIC | The screen and the keys; the folders, with `DIR$`; the tags, the format, and the length, with `GET#` and `BGET`; the play order (next, previous, repeat, shuffle); the panel; the errors; and `MP3.CFG`. All but the decoder. |
+| `MP3.BAS` | BASIC | The screen and the keys; the folders, with `DIR$`; the tags, the format, and the length, with `BGET` and `SEEK#`; the play order (next, previous, repeat, shuffle); the panel; the errors; and `MP3.CFG`. All but the decoder. |
 | `MP3CORE.BIN` | C translated by nicebuild, and NICE assembly where the measurements call for it | Opening a track, decoding its frames, feeding the sample player, pause, seek, and volume. |
 
 The decoder is C, built for the host as well as for NICE, as
@@ -282,11 +293,19 @@ LOOP
 ```
 
 Each round must end well within the FIFO's 93 ms. With a decoder at
-70 % of the time, BASIC has some 25 ms a round: enough for a key, a
-redraw of the list, and the tag of the file under the cursor, as long
-as each is done in pieces. A tag that is slow to read, or the reading
-of a large folder, is spread over the rounds, a few entries or a few
-hundred bytes a round, so that the sound never runs dry.
+70 % of the time, BASIC has some 25 ms a round: enough for a key, and
+a redraw of the list, about 8 ms ([LOG.md](LOG.md)). The work that
+takes longer, the reading of a folder, its sort, and the reading of a
+tag, calls Play itself every 20 ms, with a line in each of its loops:
+
+```
+IF PS = 1 AND TI - LP > 20000 THEN PROCPUMP
+```
+
+`PROCPUMP` only keeps the end of the track, which the main loop takes,
+so that a new track never starts in the middle of other work. While a
+track plays, BASIC reads no tag: the panel shows the track, not the
+file under the cursor.
 
 **The handles.** The monitor has two handles for files. While a track
 plays, the core holds one. BASIC has the other, for one thing at a
@@ -312,8 +331,6 @@ start.
 - **Playlists**, as `.m3u` files: read with `LINE INPUT#`, and saved
   with `PRINT#` from the order that is playing. They are BASIC alone,
   and may come in release 1.
-- **ID3v1 tags and fast tags**, with V3.1's `SEEK#`: the last 128
-  bytes of a file, and a jump over a picture in an ID3v2 tag.
 
 ## The plan
 
@@ -330,7 +347,9 @@ start.
    monitor's reads of the card ([LOG.md](LOG.md)). Still to do: the
    same on the board.
 3. **`MP3.BAS`**, the browser, the tags, and the panel, on the core of
-   step 2.
+   step 2. Done in `niceemu`, with the keys typed and the screens
+   compared. It plays WAV files, and reads the tags and the formats of
+   MP3 files, which play once the decoder is in the core.
 4. **The decoder in the core**, with seek and the volume.
 5. **Release 1.**
 
@@ -354,7 +373,18 @@ builds the core, `build/MP3CORE.BIN`. `make test` runs:
 - the core under the ROM in `niceemu`, on a card image with WAV files:
   BASIC loads it and calls each of its calls, and the screen must be
   as expected, and every sample that the sample player played, with
-  `--pcm-wav`, the file's, at the volume set.
+  `--pcm-wav`, the file's, at the volume set;
+- `MP3.BAS` under the ROM in `niceemu`, on a card image with folders,
+  long names, tags of every version and encoding, Xing and VBRI
+  headers, and WAV files: each test of `tests/bas/` types its keys and
+  compares the screen at the end, and one compares the samples played
+  too. CTRL-X halts the core, as `MP3.CFG` of the card has the line
+  `TEST`, so that `niceemu` shows the screen.
+
+`niceemu` gives the program all of its input at once, and BASIC keeps
+31 keys typed ahead and drops those after them while the program is
+busy. So `tests/bas/keys.py` puts 150 bytes of CTRL-A, which
+`MP3.BAS` takes as no key, after each key of a test.
 
 `make bench FILE=x.mp3` decodes a file in `niceemu` and prints the
 instructions, per frame and per second of sound. Speed is measured in
@@ -362,12 +392,10 @@ instructions, per frame and per second of sound. Speed is measured in
 as a share of the processor's time on the board, through the cycles
 that nice_cpu's `bench/pipecycles.py` estimates.
 
-Still to come, with the decoder and `MP3.BAS`: `make size`, which
-checks the core against its room above `HIMEM`; the core's test with
-MP3 files; and the `niceemu` tests of `MP3.BAS`, on a card image with
-folders, long names, and files with and without tags, which type keys
-and compare the screen. The board targets need a MEGA65 with that
-NiceMonMEGA65 and `ETH=IP`, as nice_chess's do.
+Still to come, with the decoder: `make size`, which checks the core
+against its room above `HIMEM`, and the tests with MP3 files. The board
+targets need a MEGA65 with that NiceMonMEGA65 and `ETH=IP`, as
+nice_chess's do.
 
 ## Open questions
 
@@ -376,11 +404,12 @@ NiceMonMEGA65 and `ETH=IP`, as nice_chess's do.
    cycles are estimated by a model of the pipelined core, not yet
    counted on the board.
 2. Is BASIC's time between two calls of Play enough while it reads a
-   large folder or a slow tag, or does the list need a smaller page
-   of work per round?
-3. How long does `LOAD "MP3CORE.BIN"` take? A `.bin` file is text, a
-   line for each word, so a core of 30K words is about 500 KB to read
-   and parse.
+   large folder or a slow tag? The long work calls Play every 20 ms,
+   and the redraw of the list takes about 8 ms ([LOG.md](LOG.md)); it
+   is to be seen with the decoder on the board.
+3. How long does `LOAD "MP3CORE.BIN"` take? About 1,540 instructions a
+   word: 7.3M for the core of step 2, and some 46M, about 0.9 s, for a
+   core of 30K words ([LOG.md](LOG.md)).
 4. Where should the music live: anywhere under `NICE`, as above, or
    should the ROM's folder be widened for this program?
 5. Is one screen, with the list and the panel together, better than a

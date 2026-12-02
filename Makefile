@@ -70,7 +70,7 @@ CORE_WASM  = --library core --no-bounds-checks --trust-alignment --byte-windows
 # The ROM of the monitor and BASIC, as NiceMonMEGA65's own tests run it.
 ROM        = $(NICEMON)/build/rom_test.bin
 
-.PHONY: help all deps core test unit-test host-test ub-test nice-test core-test bench tables clean distclean
+.PHONY: help all deps core test unit-test host-test ub-test nice-test core-test bas-test bench tables clean distclean
 
 help:
 	@echo "nice_mp3: an MP3 player for the NICE platform"
@@ -83,8 +83,9 @@ help:
 	@echo "  make core        build the core, build/MP3CORE.BIN"
 	@echo "  make test        the dequantizer against exact arithmetic, the host decoder"
 	@echo "                   against the ISO references, the same with UBSan's overflow"
-	@echo "                   checks, the NICE build against the host's, and the core"
-	@echo "                   under the monitor's ROM in niceemu"
+	@echo "                   checks, the NICE build against the host's, the core under"
+	@echo "                   the monitor's ROM in niceemu, and MP3.BAS there, by its keys"
+	@echo "                   (make -j runs the tests side by side)"
 	@echo "  make bench FILE=x.mp3   decode a file on niceemu and count the instructions"
 	@echo "  make tables      write src/decoder/mp3tab.h again (tools/mktables.py)"
 	@echo "  make clean       remove build/"
@@ -170,7 +171,7 @@ tables:
 
 # ---- The tests ----
 
-test: unit-test host-test ub-test nice-test core-test
+test: unit-test host-test ub-test nice-test core-test bas-test
 
 # The dequantizer against exact arithmetic, with the overflow checks.
 unit-test: build/dequant
@@ -236,6 +237,34 @@ core-test: build/MP3CORE.BIN $(ROM) $(NICEEMU) tests/core/card.py tests/core/che
 	  $(ROM) | $(CORE_SCREEN) > build/test/none.out
 	@diff -u tests/core/none.expected build/test/none.out || { echo "FAIL core: none"; exit 1; }
 	@echo "PASS core: play and none"
+
+# MP3.BAS under the ROM in niceemu, on a card that tests/bas/card.py
+# makes: for each test, the keys of tests/bas/NAME.keys typed
+# (tests/bas/keys.py), and the screen at the halt against NAME.expected.
+# play checks the samples played too (tests/bas/check.py), and quit the
+# MP3.CFG it wrote.
+BAS_TESTS = jazz blue allblues long back bonus mp3 play next keys help quit
+BAS_STEPS = 300000000
+
+bas-test: $(foreach t,$(BAS_TESTS),build/test/bas-$(t).ok)
+
+build/test/bas-card.img: tests/bas/card.py build/MP3CORE.BIN src/MP3.BAS
+	@mkdir -p $(@D)
+	@$(PYTHON) tests/bas/card.py $@ build/MP3CORE.BIN src/MP3.BAS
+
+build/test/bas-%.ok: tests/bas/%.keys tests/bas/%.expected tests/bas/keys.py tests/bas/check.py \
+                     tests/bas/quit.cfg build/test/bas-card.img $(ROM) $(NICEEMU)
+	@$(PYTHON) tests/bas/keys.py $< build/test/bas-$*.in
+	@cp --sparse=always build/test/bas-card.img build/test/bas-$*.img
+	@$(NICEEMU) -s -n $(BAS_STEPS) --step-time -i build/test/bas-$*.in --sd0 build/test/bas-$*.img \
+	  --pcm-wav build/test/bas-$*.wav $(ROM) | sed -n '/^Screen:$$/,$$s/^|//p' > build/test/bas-$*.out
+	@diff -u tests/bas/$*.expected build/test/bas-$*.out || { echo "FAIL bas $*"; exit 1; }
+	@if [ $* = play ]; then $(PYTHON) tests/bas/check.py build/test/bas-play.wav || exit 1; fi
+	@if [ $* = quit ]; then mtype -i build/test/bas-quit.img ::NICE/MP3.CFG | tr -d '\r' | \
+	  diff -u tests/bas/quit.cfg - || { echo "FAIL bas quit: MP3.CFG"; exit 1; }; fi
+	@rm -f build/test/bas-$*.img build/test/bas-$*.wav
+	@echo "PASS bas $*"
+	@touch $@
 
 # ---- The measurements ----
 

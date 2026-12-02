@@ -1,0 +1,3 @@
+# Tones: A.wav, and B.wav after it, to the end of the folder; the
+# samples played are checked too
+down down down ret wait:50 down ret wait:800 halt

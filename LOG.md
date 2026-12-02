@@ -2,6 +2,60 @@
 
 Investigations: measurements, and the options weighed. Newest first.
 
+## 2026-12-02: MP3.BAS, the browser (step 3)
+
+**What BASIC V3.1 takes.** Four things shaped the program:
+
+- `HIMEM =` does a `CLR`, so every variable that the program reads
+  before it sets it is an `Undefined variable`. `PROCSETUP` sets them
+  all first.
+- A string argument of a statement has 80 characters at most, so
+  `DOPEN#` and `DIR$` take no longer path. The core takes 255, through
+  `POKE`. So a file whose path is longer plays, but shows no tag, and a
+  folder whose path is longer cannot be listed.
+- SHIFT with CRSR← or CRSR→ gives the other cursor key, as on the C64,
+  so it cannot be the seek of 60 seconds that the README planned;
+  `<` and `>` are. And a letter key cannot both jump to a name and be a
+  command: the small letters are the commands, and a capital or a digit
+  jumps.
+- `DIR$` gives no attributes, so a hidden file is shown, unless its
+  name starts with a dot.
+
+**Work while a track plays.** A state machine for the long work, as the
+README first planned, is not needed. The loops of the reading of a
+folder, of its sort, and of the reading of a tag call Play themselves
+every 20 ms of `TI`, and keep only the end of the track for the main
+loop. The sort moves the indexes of an array of whole numbers, not the
+strings, so that it makes no garbage of strings. While a track plays,
+BASIC reads no tag, so it needs only one handle besides the core's, for
+`DIR$`.
+
+**Measured** in niceemu, in instructions, on the card of the tests,
+with an instrumented copy of the program:
+
+| What | Instructions | On the board, at CPI 2 |
+|---|---|---|
+| `LOAD "MP3CORE.BIN"`, 4,781 words | 7.34M | 0.15 s |
+| Reading and sorting Jazz, 8 names | 65K | 1.3 ms |
+| Drawing the title and the 18 rows of the list | 389K | 7.8 ms |
+
+`LOAD` takes about 1,540 instructions a word, so a core of 30K words
+would take some 46M, about 0.9 s. A row of the list is about 21K
+instructions, most of it in `FNKIND`, which puts the extension in
+capitals a character at a time. The CPI of 2 is a guess for BASIC's
+code; pipecycles.py measured 1.96 for the decoder's.
+
+**The tests.** niceemu gives the program its whole input at once.
+BASIC moves a byte of it into its 31 keys typed ahead every 64
+statements, and drops the bytes that come while the 31 wait. So
+`tests/bas/keys.py` puts 150 bytes of CTRL-A after each key, which
+`MP3.BAS` takes as no key, and a long piece of work drops only those.
+Each byte of CTRL-A is a round of the main loop, some 5 to 10 ms of
+niceemu's time with `--step-time`, so the padding is the clock of a
+test too: the `wait:N` of a script is N rounds. The tests stop with
+CTRL-X, which halts the core when `MP3.CFG` has the line `TEST`, so
+that niceemu prints the screen.
+
 ## 2026-12-02: the core without the decoder (step 2)
 
 **The build.** The core is C, `src/core/core.c`, translated by

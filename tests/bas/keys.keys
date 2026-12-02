@@ -1,0 +1,3 @@
+# Long: C.wav, 10 seconds on twice, pause, repeat, shuffle, the volume
+down down ret wait:50 down ret wait:20 right right wait:20 space
+r z - - - wait:20 halt

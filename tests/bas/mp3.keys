@@ -1,0 +1,2 @@
+# RETURN on an MP3 file: this core plays WAV files only
+down ret wait:50 down down ret wait:50 halt

@@ -1,0 +1,28 @@
+ nice_mp3 V0.1                Halted                                 NICE/MUSIC
+
+ The keys
+
+   up, down          a row; CTRL and MEGA with them a page
+   CLR/HOME          the first row
+   A to Z, 0 to 9    the next name that starts with it, with SHIFT
+   RETURN            open the folder, or play the file and those after it
+   DEL               the folder above
+   SPACE             pause, and play on
+   s                 stop
+   left, right       10 seconds back or on; < and > 60 seconds
+   n, p              the next or the previous track
+   +, -              the volume
+   r                 repeat: off, the folder, or the track
+   z                 shuffle, on or off
+   q                 back to BASIC, with the folder and the settings kept
+
+ Any key goes back to the list.
+
+
+          ..
+
+
+                                                               volume
+
+    choose  RETURN play/open  DEL back  SPACE pause     < > seek  n p next/prev
+ + - volume  s stop  r repeat  z shuffle  h help  q quit

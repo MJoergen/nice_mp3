@@ -1,0 +1,2 @@
+# Jazz, then 03 by the key 0, three times: an ID3v1 tag and a VBRI header
+down ret wait:50 0 0 0 wait:60 halt

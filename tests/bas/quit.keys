@@ -1,0 +1,3 @@
+# q in Tones, with the volume, repeat, and shuffle changed: MP3.CFG keeps
+# them, which the test reads back
+down down down ret wait:50 - r r z q wait:50 HALT ret

@@ -1,0 +1,3 @@
+# repeat track, then Tones: A.wav, n to B.wav, and p back to A.wav in
+# its first 3 seconds, through the end of A.wav, which plays again
+r r down down down ret wait:50 down ret wait:10 n wait:10 p wait:200 halt

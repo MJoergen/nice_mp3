@@ -1,0 +1,2 @@
+# Jazz, then 04 by Page Down and up up: no tag, and a length estimated
+down ret wait:50 pgdn up up wait:60 halt
