@@ -3,7 +3,8 @@
 nice_mp3 is an MP3 player for the NICE platform, under NiceMonMEGA65 on
 the MEGA65: a browser in BASIC (`MP3.BAS`) and a decoder and player in
 machine code (`MP3CORE.BIN`). README.md is the plan; step 1, the decoder,
-is done; the core and `MP3.BAS` are not written yet.
+and step 2, the core without the decoder, which plays WAV files, are
+done; `MP3.BAS` is not written yet.
 
 ## Layout
 
@@ -12,12 +13,21 @@ is done; the core and `MP3.BAS` are not written yet.
   `mp3dec.c` is minimp3 (CC0) in fixed point, function by function;
   `mp3tab.h` is written by `tools/mktables.py` (`make tables`);
   `huffman.h` is minimp3's tables, unchanged.
+- `src/core/`: the core, `MP3CORE.BIN`: `core.nasm`, the jump table at
+  `CORE` (0x16000) and the runtime's vectors, then `core.c`, translated
+  as nicewasm's library module `core`, so that its state lasts from one
+  `USR` call to the next; `core.h` has its results. The calls are the
+  README's table, "How the two talk".
 - `src/bench/decbench.c`: decodes a file from the console and counts the
   instructions of each frame on NICE; on the host it prints the same
   hash of the samples, with the counts 0.
 - `tools/`: `decode.c` decodes a file to raw samples on the host, with
   our decoder, or minimp3 with `-DREF`; `pcmcmp.py` compares two files of
-  samples; `mktables.py` writes `mp3tab.h`.
+  samples; `mktables.py` writes `mp3tab.h`; `heap_base.py` reads a wasm
+  module's `__heap_base`, the size of the core's memory.
+- `tests/core/`: the core's test: `card.py` makes the card image,
+  `play.bas` and `none.bas` are typed into BASIC, `*.expected` are
+  their screens, and `check.py` checks the samples played.
 - `tests/vectors.sha256`: the sums of the conformance streams.
 - `LOG.md`: investigations (measurements, options weighed), newest
   first, dated.
@@ -25,14 +35,19 @@ is done; the core and `MP3.BAS` are not written yet.
   `deps/nice_cpu-TAG` is nice_cpu at the pinned tag: the translator
   (`translator/nicebuild.py`), the runtime and libc, the docs of the CPU
   and its devices (`doc/ISA.md`, `doc/DEVICES.md`), and the cycle model
-  (`bench/pipecycles.py`). `deps/minimp3` is the reference decoder, and
-  `deps/vectors` its conformance streams.
+  (`bench/pipecycles.py`). `deps/NiceMonMEGA65-TAG` is the board's
+  repository at the same tag: the ROM (`build/rom_test.bin`, which
+  `make deps` builds), the monitor's header and stubs (`monitor/mon.h`,
+  `mon.nasm`, `mon_c.nasm`), and BASIC's docs (`basic/README.md`).
+  `deps/minimp3` is the reference decoder, and `deps/vectors` its
+  conformance streams.
 
 ## Commands
 
     make                # help: the targets
     make deps           # nice_cpu, niceemu, minimp3, and the streams into deps/
-    make test           # host, UBSan, and NICE tests; run after every change
+    make core           # build/MP3CORE.BIN
+    make test           # host, UBSan, NICE, and core tests; run after every change
     make bench FILE=x.mp3   # instructions of decoding a file in niceemu
 
 ## Conventions
@@ -46,6 +61,11 @@ is done; the core and `MP3.BAS` are not written yet.
   LOG.md before changing it.
 - The host build must stay within ISO 11172-4's full accuracy on every
   conformance stream (`MAX_RMS`, `MAX_DIFF` in the Makefile).
+- The core runs under the monitor: its test runs niceemu on the ROM,
+  with the card as `--sd0` and BASIC typed with `-i`, and BASIC
+  `LOAD`s the core from the card, as on the board. With `--step-time`
+  niceemu runs at 1 MIPS, 50 times slower than the board, so its tests
+  play files at rates it keeps up with.
 - Speed is measured in niceemu instructions, which are deterministic.
   Report figures as instructions, and as a share of the board's 100 MHz
   through the CPI that `pipecycles.py` estimates.

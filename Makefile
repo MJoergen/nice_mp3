@@ -1,9 +1,10 @@
 # nice_mp3: an MP3 player for the NICE platform.
 #
-# The NICE toolchain comes from nice_cpu at a pinned release tag, and
+# The NICE toolchain comes from nice_cpu at a pinned release tag, the
+# monitor's ROM and its header from NiceMonMEGA65 at the same tag, and
 # the reference decoder and the conformance streams from minimp3 at a
-# pinned commit. make deps fetches them into deps/. NICE_CPU=DIR and
-# NICEEMU=PATH use local copies of nice_cpu and niceemu instead.
+# pinned commit. make deps fetches them into deps/. NICE_CPU=DIR,
+# NICEMON=DIR, and NICEEMU=PATH use local copies instead.
 # make help lists the targets.
 
 NICE_CPU_TAG    := V3.1
@@ -12,6 +13,7 @@ MINIMP3_COMMIT  := 48e3a085f0e1a99446b34614e1e7f17f09dc2e82
 MINIMP3_SHA256  := eb4b44812cfe77a358aa1820462cc877473a8d97206009ebecd18b60a123875a
 
 NICE_CPU ?= deps/nice_cpu-$(NICE_CPU_TAG)
+NICEMON  ?= deps/NiceMonMEGA65-$(NICE_CPU_TAG)
 NICEEMU  ?= deps/niceemu-$(NICE_CPU_TAG)-x86_64-linux/niceemu
 PYTHON   ?= python3
 CC       ?= cc
@@ -53,32 +55,57 @@ UBFLAGS = -O1 -g -W -Wall -Wextra -Isrc/decoder -fsanitize=signed-integer-overfl
 NICEFLAGS = -O 2 -D NDEBUG --no-bounds-checks --trust-alignment --byte-windows \
             --stack 8192 --memory 131072 --memory-bytes auto --symbols --keep -I src/decoder
 
-.PHONY: help all deps test unit-test host-test ub-test nice-test bench tables clean distclean
+# The core, MP3CORE.BIN: core.c as nicewasm's library module "core",
+# after the jump table of core.nasm, with the monitor's stubs and the
+# runtime library. Its memory is reserved up to __heap_base, which
+# holds the static data that starts as 0 (tools/heap_base.py).
+CORE_SRC   = src/core/core.c
+CORE_H     = src/core/core.h
+LIBC       = $(NICE_CPU)/runtime/libc
+CORE_CLANG = $${CLANG:-clang} --target=wasm32 -mbulk-memory -mtail-call -O2 -W -Wall -Wextra -Werror \
+             -ffreestanding -nostdlibinc -isystem $(LIBC)/include -I$(NICEMON)/monitor -Isrc/core \
+             -nostdlib -Wl,--no-entry -Wl,--allow-undefined -Wl,--stack-first \
+             -Wl,-z,stack-size=4096 -Wl,--initial-memory=65536 -Wl,--export=__heap_base
+CORE_WASM  = --library core --no-bounds-checks --trust-alignment --byte-windows
+# The ROM of the monitor and BASIC, as NiceMonMEGA65's own tests run it.
+ROM        = $(NICEMON)/build/rom_test.bin
+
+.PHONY: help all deps core test unit-test host-test ub-test nice-test core-test bench tables clean distclean
 
 help:
 	@echo "nice_mp3: an MP3 player for the NICE platform"
 	@echo ""
 	@echo "  make help        show this text (the default)"
-	@echo "  make deps        fetch nice_cpu $(NICE_CPU_TAG), niceemu $(NICE_CPU_TAG), minimp3, and its"
-	@echo "                   conformance streams into deps/"
-	@echo "  make all         build the decoder's tools for the host, and the bench for NICE"
+	@echo "  make deps        fetch nice_cpu, niceemu, and NiceMonMEGA65 $(NICE_CPU_TAG), minimp3,"
+	@echo "                   and its conformance streams into deps/"
+	@echo "  make all         build the decoder's tools for the host, the bench for NICE,"
+	@echo "                   and the core"
+	@echo "  make core        build the core, build/MP3CORE.BIN"
 	@echo "  make test        the dequantizer against exact arithmetic, the host decoder"
 	@echo "                   against the ISO references, the same with UBSan's overflow"
-	@echo "                   checks, and the NICE build against the host's"
+	@echo "                   checks, the NICE build against the host's, and the core"
+	@echo "                   under the monitor's ROM in niceemu"
 	@echo "  make bench FILE=x.mp3   decode a file on niceemu and count the instructions"
 	@echo "  make tables      write src/decoder/mp3tab.h again (tools/mktables.py)"
 	@echo "  make clean       remove build/"
 	@echo "  make distclean   remove build/ and deps/"
 
-all: build/decode build/refdecode build/decbench build/decbench.bin
+all: build/decode build/refdecode build/decbench build/decbench.bin build/MP3CORE.BIN
 
 # ---- The dependencies ----
 
-deps: $(NICE_CPU) $(NICEEMU) deps/minimp3/minimp3.h $(VECTOR_FILES)
+deps: $(NICE_CPU) $(NICEEMU) $(ROM) deps/minimp3/minimp3.h $(VECTOR_FILES)
 
 deps/nice_cpu-$(NICE_CPU_TAG):
 	git clone --quiet --depth 1 --branch $(NICE_CPU_TAG) -c advice.detachedHead=false \
 	  https://github.com/MJoergen/nice_cpu $@
+
+deps/NiceMonMEGA65-$(NICE_CPU_TAG):
+	git clone --quiet --depth 1 --branch $(NICE_CPU_TAG) --recurse-submodules --shallow-submodules \
+	  -c advice.detachedHead=false https://github.com/MJoergen/NiceMonMEGA65 $@
+
+$(NICEMON)/build/rom_test.bin: | $(NICEMON)
+	$(MAKE) -s -C $(NICEMON) build/rom_test.bin
 
 deps/niceemu-$(NICE_CPU_TAG)-x86_64-linux/niceemu:
 	@mkdir -p deps
@@ -123,12 +150,27 @@ build/decbench.bin: src/bench/decbench.c $(DEC) $(DECH) Makefile | $(NICE_CPU)
 	@mkdir -p $(@D)
 	$(NICEBUILD) $(NICEFLAGS) -o $@ src/bench/decbench.c $(DEC)
 
+core: build/MP3CORE.BIN
+
+build/MP3CORE.BIN: $(CORE_SRC) $(CORE_H) src/core/core.nasm tools/heap_base.py Makefile | $(NICE_CPU) $(NICEMON)
+	@mkdir -p build/core
+	@$(MAKE) -s -C $(LIBC) libc.a
+	$(CORE_CLANG) -o build/core/core.wasm $(CORE_SRC) $(LIBC)/libc.a
+	$(PYTHON) $(NICE_CPU)/translator/nicewasm.py $(CORE_WASM) \
+	  --memory-bytes $$($(PYTHON) tools/heap_base.py build/core/core.wasm) \
+	  -o build/core/core_wasm.nasm build/core/core.wasm
+	cat src/core/core.nasm build/core/core_wasm.nasm $(NICEMON)/monitor/mon.nasm \
+	  $(NICEMON)/monitor/mon_c.nasm $(NICE_CPU)/runtime/lib.nasm $(NICE_CPU)/runtime/muldiv_mpu.nasm \
+	  > build/core/full.nasm
+	$(PYTHON) $(NICE_CPU)/assembler/niceasm.py --symbols build/core/MP3CORE.sym -o $@ build/core/full.nasm
+	@! grep -qiE "\b(f32|f64)\." build/core/core_wasm.nasm || { echo "FAIL core: floating point"; rm $@; exit 1; }
+
 tables:
 	$(PYTHON) tools/mktables.py > src/decoder/mp3tab.h
 
 # ---- The tests ----
 
-test: unit-test host-test ub-test nice-test
+test: unit-test host-test ub-test nice-test core-test
 
 # The dequantizer against exact arithmetic, with the overflow checks.
 unit-test: build/dequant
@@ -166,6 +208,34 @@ build/test/%.nice: deps/vectors/%.bit build/decbench build/decbench.bin $(NICEEM
 	@if cmp -s build/test/$*.hostout build/test/$*.niceout; then \
 	  echo "PASS nice $*: $$(sed -n 2p build/test/$*.niceout)"; touch $@; \
 	else echo "FAIL nice $*"; diff build/test/$*.hostout build/test/$*.niceout; exit 1; fi
+
+# The core under the monitor's ROM in niceemu, on a card that
+# tests/core/card.py makes: tests/core/play.bas typed and run, its
+# screen against play.expected, and the samples of the player against
+# the files' (tests/core/check.py); then none.bas without the sound.
+# --step-time counts a step as a microsecond, so the sample player
+# takes the samples at their rate.
+CORE_STEPS = 60000000
+CORE_RUN   = $(NICEEMU) -s -n $(CORE_STEPS) --step-time
+# The screen as the program printed it, from RUN to READY, without the
+# size of the core, which LOAD prints.
+CORE_SCREEN = sed -n -e 's/^|\(Words loaded:\) [0-9]*, \([0-9A-F]*\) to .*/\1 \2/p' \
+              -e '/^|RUN$$/,/^|READY\.$$/s/^|//p'
+
+core-test: build/MP3CORE.BIN $(ROM) $(NICEEMU) tests/core/card.py tests/core/check.py \
+           tests/core/play.bas tests/core/play.expected tests/core/none.bas tests/core/none.expected
+	@mkdir -p build/test
+	@$(PYTHON) tests/core/card.py build/test/core.img build/MP3CORE.BIN
+	@{ tr '\n' '\r' < tests/core/play.bas; printf 'HALT\r'; } > build/test/play.txt
+	@$(CORE_RUN) -i build/test/play.txt --sd0 build/test/core.img --pcm-wav build/test/play.wav \
+	  $(ROM) | $(CORE_SCREEN) > build/test/play.out
+	@diff -u tests/core/play.expected build/test/play.out || { echo "FAIL core: play"; exit 1; }
+	@$(PYTHON) tests/core/check.py build/test/play.wav
+	@{ tr '\n' '\r' < tests/core/none.bas; printf 'HALT\r'; } > build/test/none.txt
+	@$(CORE_RUN) -i build/test/none.txt --sd0 build/test/core.img --no-sound \
+	  $(ROM) | $(CORE_SCREEN) > build/test/none.out
+	@diff -u tests/core/none.expected build/test/none.out || { echo "FAIL core: none"; exit 1; }
+	@echo "PASS core: play and none"
 
 # ---- The measurements ----
 

@@ -6,28 +6,26 @@ It runs on the MEGA65, R3 and R6, under
 [NiceMonMEGA65](https://github.com/MJoergen/NiceMonMEGA65). It browses
 the folders of the SD card, and plays the MP3 files in them.
 
-> **Status: a proposal, at step 1 of [the plan](#the-plan).** The
+> **Status: a proposal, at step 2 of [the plan](#the-plan).** The
 > decoder is written, in C, and measured: it keeps up with 44.1 kHz
 > stereo in about half of the processor's time ([LOG.md](LOG.md)). The
-> rest of this README describes the program as planned: the user
-> interface, how the work is split between BASIC and machine code, and
-> the steps to get there. It is here to be argued with. Where it says
-> "is" of anything but the decoder, read "would be".
+> core is written too, with every call of the table below, but it
+> plays WAV files only, as the decoder is not in it yet. The rest of
+> this README describes the program as planned: the user interface,
+> how the work is split between BASIC and machine code, and the steps
+> to get there. It is here to be argued with. Where it says "is" of
+> anything but the decoder and the core, read "would be".
 
 ## What it needs
 
-- A MEGA65, R3 or R6, with a NiceMonMEGA65 release that has three
-  things, none of which is released yet:
+- A MEGA65, R3 or R6, with NiceMonMEGA65 V3.1 or later. V3.1 has the
+  three things that the player needs:
   - nice_cpu's sample player
-    ([DEVICES.md §12.7](https://github.com/MJoergen/nice_cpu/blob/main/doc/DEVICES.md#127-sample-player)),
-    which comes with V3.1. nice_cpu V3.1 is released (2026-11-30), and
-    its `niceemu` already has the sound.
+    ([DEVICES.md §12.7](https://github.com/MJoergen/nice_cpu/blob/main/doc/DEVICES.md#127-sample-player)).
   - `USR`, a quiet call of machine code that gives a result
     ([NiceMonMEGA65#179](https://github.com/MJoergen/NiceMonMEGA65/issues/179)).
-  - BASIC's data files and `DIR$`
+  - BASIC's data files, `DIR$`, `SEEK#`, and `LOF`
     ([NiceMonMEGA65#180](https://github.com/MJoergen/NiceMonMEGA65/issues/180)).
-
-  This README assumes that both issues are accepted as proposed.
 - A FAT32 SD card with the folder `NICE` in its root. The ROM reaches
   only the files inside `NICE`, so the music goes there too, such as
   `NICE/MUSIC/`.
@@ -230,9 +228,9 @@ IMDCT a fifth, and the Huffman decoding a few percent.
 
 ### How the two talk
 
-`MP3.BAS` sets `HIMEM`, such as `HIMEM = 0x16000`, and `LOAD`s
-`MP3CORE.BIN` above it. Step 1 below decides the address. The core,
-which is the decoder alone, needs some 30K words for its code, its
+`MP3.BAS` sets `HIMEM = 0x16000`, and `LOAD`s `MP3CORE.BIN` above it:
+`CORE` is `0x16000`. The core of step 2, without the decoder, has
+about 4.8K words. The decoder adds some 25K words for its code, its
 tables, and its buffers, and BASIC keeps the rest, about 55K words, for
 its program, the list of names, and its strings.
 
@@ -244,16 +242,33 @@ them.
 
 | Call | What it does |
 |---|---|
-| `USR(CORE)` | Init: finds the sample player and resets it. → the version of the core, or -1 when there is no sample player. |
-| `USR(CORE + 1, A)` | Open: opens the file whose path is at `A`, one character a word up to a 0 word, as the monitor takes a name, and finds its first frame. → the rate in Hz, or a file error, which is negative. |
+| `USR(CORE)` | Init: finds the sample player and resets it. → the version of the core, 2, or -1 when there is no sample player. |
+| `USR(CORE + 1, A)` | Open: opens the file whose path is at `A`, one character a word up to a 0 word, as the monitor takes a name, and finds its first frame, or the samples of a WAV file. → the rate in Hz, or an error. |
 | `USR(CORE + 2)` | Play: decodes and plays until the FIFO is full, or until about 50 ms have passed. → the seconds played, -1 at the end of the track, or an error. |
-| `USR(CORE + 3, P)` | Pause with `P` 1, and play on with 0. |
-| `USR(CORE + 4, S, N)` | Seek to the second `S`. `N` is the number of frames from the Xing header, which BASIC read, or 0 for a CBR file. |
-| `USR(CORE + 5, V)` | The volume, 0 to 15, by which the core scales the samples. |
-| `USR(CORE + 6)` | Stop: closes the track, and resets the sample player. |
+| `USR(CORE + 3, P)` | Pause with `P` 1, and play on with 0. → 0. |
+| `USR(CORE + 4, S, N)` | Seek to the second `S`. `N` is the number of frames from the Xing header, which BASIC read, or 0 for a CBR file. → 0, or an error. |
+| `USR(CORE + 5, V)` | The volume, 0 to 15, by which the core scales the samples: 3 dB a step, and 0 silent. → 0. |
+| `USR(CORE + 6)` | Stop: closes the track, and resets the sample player. → 0. |
+| `USR(CORE + 7)` | The underruns of the track: how often the FIFO ran dry before its end. |
 
-The path for Open is the one string that goes by `POKE`, a loop over
-`ASC(MID$(P$, I, 1))`, once a track.
+`CORE + 8` to `CORE + 15` are kept for more calls. The path for Open
+goes at `CORE + 16`, 256 words: it is the one string that goes by
+`POKE`, a loop over `ASC(MID$(P$, I, 1))`, once a track.
+
+An error is negative. From -1 to -39 it is the monitor's, of the card
+and its files, as NiceMonMEGA65's `doc/PROGRAMMING.md` lists them, such
+as -21 for a file that is not there. Play gives -106 for -1, no card,
+which would read as the end of the track. The core's own are:
+
+| Error | What |
+|---|---|
+| -100 | No sample player, or no Init before. |
+| -101 | No track is open. |
+| -102 | Not a WAV file. |
+| -103 | A WAV file that is not PCM of 8 or 16 bits, mono or stereo. |
+| -104 | A rate outside 1000 to 48000 Hz. |
+| -105 | A WAV file without samples. |
+| -106 | No card in the slot, while playing. |
 
 While a track plays, BASIC's main loop is:
 
@@ -297,7 +312,7 @@ start.
 - **Playlists**, as `.m3u` files: read with `LINE INPUT#`, and saved
   with `PRINT#` from the order that is playing. They are BASIC alone,
   and may come in release 1.
-- **ID3v1 tags and fast tags**, once #180's `SEEK` comes: the last 128
+- **ID3v1 tags and fast tags**, with V3.1's `SEEK#`: the last 128
   bytes of a file, and a jump over a picture in an ID3v2 tag.
 
 ## The plan
@@ -308,22 +323,26 @@ start.
    44.1 kHz stereo ([LOG.md](LOG.md), 2026-12-02). So 44.1 kHz stereo
    is in reach in C, and the fallbacks, a synthesis at 22.05 kHz or
    mono, are not needed.
-2. **The core without the decoder.** Init, Open, Play, and Stop for a
-   WAV file through the sample player, tested in `niceemu` with
-   `--wav`, and on the board when V3.1 is there.
+2. **The core without the decoder.** Done in `niceemu`: every call of
+   the table, for a WAV file, 8 or 16 bits, mono or stereo, through
+   the sample player, under NiceMonMEGA65 V3.1's ROM. Playing 44.1 kHz
+   stereo takes about 20 % of the processor, most of it in the
+   monitor's reads of the card ([LOG.md](LOG.md)). Still to do: the
+   same on the board.
 3. **`MP3.BAS`**, the browser, the tags, and the panel, on the core of
-   step 2. It needs #179 and #180; until they are in a release, it
-   runs in `niceemu` on a build of NiceMonMEGA65 with them.
+   step 2.
 4. **The decoder in the core**, with seek and the volume.
 5. **Release 1.**
 
 ## Building and testing
 
 As in nice_chess: `make deps` fetches nice_cpu at the pinned tag,
-`V3.1`, with its translator, runtime, and `niceemu`, and minimp3 at a
-pinned commit, with the conformance streams of its `vectors/`, into
-`deps/`. They need git, curl, Python 3, clang with the wasm32 target,
-and a C compiler for the host. `make test` runs:
+`V3.1`, with its translator, runtime, and `niceemu`, NiceMonMEGA65 at
+the same tag, whose ROM it builds, and minimp3 at a pinned commit,
+with the conformance streams of its `vectors/`, into `deps/`. They need
+git, curl, Python 3, clang with the wasm32 target, a C compiler for the
+host, and mtools and `mkfs.fat` for the card's image. `make core`
+builds the core, `build/MP3CORE.BIN`. `make test` runs:
 
 - the host build of the decoder on the 15 conformance streams of Layer
   III, MPEG-1 and MPEG-2, against their reference output, within
@@ -331,7 +350,11 @@ and a C compiler for the host. `make test` runs:
   RMS error below 0.289 steps;
 - the same with UBSan's checks of overflow, which stop at the first;
 - the NICE build in `niceemu` on six of the streams, whose samples must
-  be the host build's, by their hash.
+  be the host build's, by their hash;
+- the core under the ROM in `niceemu`, on a card image with WAV files:
+  BASIC loads it and calls each of its calls, and the screen must be
+  as expected, and every sample that the sample player played, with
+  `--pcm-wav`, the file's, at the volume set.
 
 `make bench FILE=x.mp3` decodes a file in `niceemu` and prints the
 instructions, per frame and per second of sound. Speed is measured in
@@ -339,10 +362,9 @@ instructions, per frame and per second of sound. Speed is measured in
 as a share of the processor's time on the board, through the cycles
 that nice_cpu's `bench/pipecycles.py` estimates.
 
-Still to come, with the core and `MP3.BAS`: `make size`, which checks
-the core against its room above `HIMEM`; the `niceemu` tests of the
-core, which play short files to a WAV file with `--pcm-wav` and compare
-that; and the `niceemu` tests of `MP3.BAS`, on a card image with
+Still to come, with the decoder and `MP3.BAS`: `make size`, which
+checks the core against its room above `HIMEM`; the core's test with
+MP3 files; and the `niceemu` tests of `MP3.BAS`, on a card image with
 folders, long names, and files with and without tags, which type keys
 and compare the screen. The board targets need a MEGA65 with that
 NiceMonMEGA65 and `ETH=IP`, as nice_chess's do.

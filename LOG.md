@@ -2,6 +2,55 @@
 
 Investigations: measurements, and the options weighed. Newest first.
 
+## 2026-12-02: the core without the decoder (step 2)
+
+**The build.** The core is C, `src/core/core.c`, translated by
+nicewasm as a library module, `--library core`, rather than by
+nicebuild as a program. A program has start-up code, which clears its
+memory and runs `main`; the core is called again and again through
+`USR`, and keeps its state between the calls. A library module has
+neither: its functions get the labels of their names, and its memory is
+in the image. `src/core/core.nasm` puts the jump table first, at
+`0x16000`, and defines the two vectors that the runtime library jumps
+through, which a program's start-up code would. The monitor's stubs,
+`mon.nasm` and `mon_c.nasm`, come from NiceMonMEGA65 V3.1. nicewasm
+reserves a library module's memory only up to its last data segment,
+but C's zeroed static data lies after that, up to `__heap_base`, so
+`tools/heap_base.py` reads that value from the module, and the Makefile
+passes it to `--memory-bytes`. The core is 4,781 words, from `0x16000`
+to `0x172AC`.
+
+**The time in niceemu.** With `--step-time`, niceemu counts a step as a
+microsecond, so the emulated machine runs at 1 MIPS, about 50 times
+slower than the board. A 16-bit stereo file at 8000 Hz then runs dry 8
+times: it needs 1.8M instructions a second. The test plays files at
+2000 Hz, which it keeps up with, and checks every sample.
+
+**The cost of a WAV file.** Counted in niceemu around each call of Play,
+with `--step-time`, for 2 seconds of 44.1 kHz 16-bit sound:
+
+| File | Instructions | A second of sound | Share of 100 MHz at CPI 1.96 |
+|---|---|---|---|
+| Stereo | 20.2M | 10.1M | 20 % |
+| Mono | 11.3M | 5.7M | 11 % |
+
+One call of Play with a read of 2048 bytes and 512 stereo samples to
+the FIFO took 117,836 steps; the read alone 94,769. So the monitor's
+`mon_fs_read` costs about 46 instructions a byte, and the core about 45
+a stereo sample, for the conversion, the volume, and the write to the
+FIFO. The read is the monitor's, and the core cannot make it cheaper.
+For an MP3 file at 320 kbit/s, 40,000 bytes a second, it is 1.8M
+instructions a second, about 4 % of the processor, on top of the
+decoder. The CPI of 1.96 is the one that pipecycles.py estimates for
+the decoder, not for this code.
+
+**The room.** The decoder's bench is 29,925 words, with a NICE stack
+and buffers that the core will not need. The core at `0x16000` has
+`0x7C00` words, 31,744, up to `0x1DC00`, which a `LOAD` keeps free for
+the stack. So the core with the decoder fits, but with little to
+spare; a lower `CORE` is a change of one line in `core.nasm`, and of
+`MP3.BAS`'s `HIMEM`.
+
 ## 2026-12-02: the decoder in C, measured (step 1)
 
 The question of step 1: does an MP3 decoder in C, translated by
