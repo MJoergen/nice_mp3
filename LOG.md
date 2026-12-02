@@ -2,6 +2,38 @@
 
 Investigations: measurements, and the options weighed. Newest first.
 
+## 2026-12-02: the core on the board (step 5)
+
+`make board-test ETH=192.168.1.67`, on a MEGA65 with NiceMonMEGA65
+V3.1: every file played in real time, with no underrun. board.bas
+counts the cycles and the instructions of each call of Play with the
+board's counters, and the time with `TI`:
+
+| File | Seconds | Play, of the processor | CPI in Play |
+|---|---|---|---|
+| SIN.MP3, 44.1 kHz joint stereo, 128 kbit/s | 8.2 | 64 % | 1.77 |
+| HE44.MP3, 44.1 kHz mono, VBR to 320 kbit/s | 10.7 | 56 % | 1.75 |
+| M2.MP3, MPEG-2, 22.05 kHz stereo, 96 kbit/s | 10.1 | 45 % | 1.57 |
+| N320.MP3, LAME's pink noise, stereo, 320 kbit/s | 20.0 | 73 % | 1.89 |
+| N128.MP3, the same, VBR (-q:a 2) | 20.0 | 68 % | 1.82 |
+| N128.MP3 from second 15 | 5.1 | 67 % | 1.82 |
+| S16.WAV, 44.1 kHz 16-bit stereo | 10.0 | 59 % | 2.54 |
+
+`LOAD "MP3TEST/MP3CORE.BIN"` took 1708 ms.
+
+The CPI of the decoder is below pipecycles.py's 1.96, yet the share is
+above the estimate of step 4, 55 to 61 %. The card is the difference:
+S16.WAV, which decodes nothing, takes 59 % for its 176 KB a second,
+about 330 cycles a byte against the 46 instructions of niceemu, as the
+monitor waits for the SD card. At 320 kbit/s, 40 KB a second, that is
+some 13 % of the processor. The share counts the cycles inside Play
+alone, so BASIC has the rest: 27 % at the worst, about 25 ms of each
+93 ms of the FIFO. A faster read of the card, in bigger blocks, is the
+first thing to try if the browser needs more.
+
+LOAD takes 1.7 s, against 0.9 s from niceemu's instructions at a CPI
+of 2: BASIC's LOAD reads the card a byte at a time too.
+
 ## 2026-12-02: the decoder in the core (step 4)
 
 **The bytes of the file.** mon_fs_read writes a byte a word through

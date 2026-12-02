@@ -6,12 +6,13 @@ It runs on the MEGA65, R3 and R6, under
 [NiceMonMEGA65](https://github.com/MJoergen/NiceMonMEGA65). It browses
 the folders of the SD card, and plays the MP3 files in them.
 
-> **Status: at step 4 of [the plan](#the-plan).** The program is
-> written and tested in `niceemu`: `MP3.BAS`, the browser, and the
-> core, which plays MP3 and WAV files, with seek and the volume. The
-> core keeps up with 44.1 kHz stereo in 55 to 61 % of the processor's
-> time, as estimated from `niceemu`'s instructions ([LOG.md](LOG.md)).
-> Nothing has run on the board yet.
+> **Status: at step 5 of [the plan](#the-plan), release 1.** The
+> program is written and tested in `niceemu`: `MP3.BAS`, the browser,
+> and the core, which plays MP3 and WAV files, with seek and the
+> volume. On a MEGA65, the core plays 44.1 kHz stereo in real time, at
+> 320 kbit/s too, in 64 to 73 % of the processor's time, as the board
+> counts it ([LOG.md](LOG.md)). The browser has not been tried on the
+> board yet.
 
 ## What it needs
 
@@ -308,7 +309,7 @@ LOOP
 ```
 
 Each round must end well within the FIFO's 93 ms. With the core at
-55 to 61 % of the time, BASIC has some 35 ms a round: enough for a key, and
+64 to 73 % of the time on the board, BASIC has some 25 ms a round: enough for a key, and
 a redraw of the list, about 8 ms ([LOG.md](LOG.md)). The work that
 takes longer, the reading of a folder, its sort, and the reading of a
 tag, calls Play itself every 20 ms, with a line in each of its loops:
@@ -371,7 +372,8 @@ start.
 5. **Release 1.** `MP3.BAS` says V1.0, `make dist` builds the
    archive, and `make board-test` checks the core on the board: each
    file of `tests/board/` must play in real time with no underrun.
-   Still to do: `make board-test` on a MEGA65, and the tag.
+   `make board-test` passed on a MEGA65 ([LOG.md](LOG.md)). Still
+   to do: the browser on the board, and the tag.
 
 ## Building and testing
 
@@ -439,18 +441,19 @@ so the test has underruns.
 ## Open questions
 
 1. Does the decoder fit in real time at 44.1 kHz stereo (step 1)?
-   Yes, in C, at 51 to 59 % of the processor, and the core, which reads
-   the card and feeds the sample player too, at 55 to 61 %
-   ([LOG.md](LOG.md)). Its cycles are estimated by a model of the
-   pipelined core, not yet counted on the board.
+   Yes, in C. On the board, the core, which reads the card and feeds
+   the sample player too, takes 64 % of the processor at 128 kbit/s,
+   and 73 % at 320 kbit/s, more than niceemu's instructions and the
+   modelled CPI gave, 55 to 61 %: the reads of the card cost more cycles
+   on the board ([LOG.md](LOG.md)).
 2. Is BASIC's time between two calls of Play enough while it reads a
    large folder or a slow tag? The long work calls Play every 20 ms,
-   and the redraw of the list takes about 8 ms ([LOG.md](LOG.md)); it
-   is to be seen with the decoder on the board.
-3. How long does `LOAD "MP3CORE.BIN"` take? About 1,540 instructions a
-   word, so some 43M for the core's 28K words, about 0.9 s on the board
-   ([LOG.md](LOG.md)). 13K of the words are its stack and its memory
-   that starts as 0, which need not be loaded.
+   and the redraw of the list takes about 8 ms ([LOG.md](LOG.md)), of
+   the 25 ms or so that the core leaves a round; it is to be seen with
+   the browser on the board.
+3. How long does `LOAD "MP3CORE.BIN"` take? 1.7 s on the board, for
+   the core's 28K words ([LOG.md](LOG.md)). 13K of the words are its
+   stack and its memory that starts as 0, which need not be loaded.
 4. Where should the music live: anywhere under `NICE`, as above, or
    should the ROM's folder be widened for this program?
 5. Is one screen, with the list and the panel together, better than a
