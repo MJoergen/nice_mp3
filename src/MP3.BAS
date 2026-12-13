@@ -1,10 +1,13 @@
 10 REM nice_mp3: the browser, the tags, and the panel (README.md)
 20 REM MP3CORE.BIN plays; this program does the rest
+24 REM the screen's 32 rows need NiceMonMEGA65 V3.2, whose dispatch table,
+25 REM by its entry 2, at address 4, is 1.10
+26 IF USR(4) < 0x1000A THEN PRINT "nice_mp3 needs NiceMonMEGA65 V3.2 or later": END
 30 HIMEM = 0x16000: TRAP 9000: FE = 0: EM$ = ""
 40 LOAD "MP3CORE.BIN"
 50 IF FE THEN PRINT "MP3CORE.BIN: "; EM$: END
-60 C = 0x16000: CP = C + 16: VN$ = "V1.0"
-70 R = USR(C): IF R < 0 THEN PRINT "No sample player: nice_mp3 needs NiceMonMEGA65 V3.1": END
+60 C = 0x16000: CP = C + 16: VN$ = "V1.1"
+70 R = USR(C): IF R < 0 THEN PRINT "No sample player: nice_mp3 needs a MEGA65": END
 75 IF R < 3 THEN PRINT "MP3CORE.BIN is older than MP3.BAS": END
 80 PROCSETUP: PROCCFG: PROCFIRST: PROCDRAW: PROCCUR
 90 REM the main loop: the sound first, then a key, then the work that waits
@@ -26,7 +29,7 @@
 250   H1$ = "": H2$ = "": FB$ = ""
 260   FOR I = 1 TO 78: H1$ = H1$ + CHR$(0x80): H2$ = H2$ + CHR$(0x84): NEXT
 270   FOR I = 1 TO 54: FB$ = FB$ + CHR$(0x88): NEXT
-280   LR = 2: LN = 18: PR = 21: VO = 15: TS = -1: X = RND(0)
+280   LR = 2: LN = 22: PR = 25: VO = 15: TS = -1: X = RND(0)
 282   PS = 0: PE = 0: LP = 0: T = 0: KP = 0: KT = 0: QT = 0: TM = 0: RP = 0: SH = 0
 284   PN = 0: PQ = 0: TK = 0: NL = 0: NI = 0: NF = 0: LC = 0: LT = 0: TA = 0: TT = 0
 286   GL = -1: GX = 0: GK = 0: QL = -1: QX = 0: QE = 0: QK = 0: CF$ = "": PF$ = ""
@@ -227,11 +230,11 @@
 3010 DEF PROCDRAW
 3020   BACKGROUND 0: FOREGROUND 15: CLS: CURSOR OFF
 3030   PROCTITLE: PROCROWS
-3040   FOREGROUND 6: CURSOR 1, 20: PRINT H2$;: CURSOR 1, 25: PRINT H2$;
-3050   FOREGROUND 12: CURSOR 0, 26
+3040   FOREGROUND 6: CURSOR 1, 24: PRINT H2$;: CURSOR 1, 29: PRINT H2$;
+3050   FOREGROUND 12: CURSOR 0, 30
 3060   PRINT " "; CHR$(0x91); CHR$(0x93); " choose  RETURN play/open  DEL back  SPACE pause  ";
 3070   PRINT CHR$(0x90); CHR$(0x92); " < > seek  n p next/prev";
-3080   CURSOR 0, 27: PRINT " + - volume  s stop  r repeat  z shuffle  h help  q quit";
+3080   CURSOR 0, 31: PRINT " + - volume  s stop  r repeat  z shuffle  h help  q quit";
 3090   PROCPANEL
 3100 ENDPROC
 3110 DEF PROCTITLE
@@ -325,7 +328,8 @@
 3980 DATA "  r                 repeat: off, the folder, or the track"
 3990 DATA "  z                 shuffle, on or off"
 4000 DATA "  q                 back to BASIC, with the folder and the settings kept"
-4010 DATA "", "Any key goes back to the list.", "", ""
+4005 DATA "", "  > marks the cursor, and * the track that plays"
+4010 DATA "", "Any key goes back to the list.", "", "", ""
 4020 REM
 4100 REM playing: the files of the folder that can play, in PL$, from row LC
 4110 DEF PROCPLAYHERE
@@ -634,5 +638,5 @@
 9000 REM the errors of the card and the files go on, with FE and EM$ set
 9010 IF ER = 4 OR ER = 5 OR ER = 112 THEN EM$ = DS$: FE = ER: RESUME NEXT
 9020 IF ER = 2 OR ER = 3 OR ER = 6 OR ER = 7 OR ER = 118 THEN EM$ = ERR$(ER): FE = ER: RESUME NEXT
-9030 TRAP: CURSOR ON: BACKGROUND 0: FOREGROUND 15: CURSOR 0, 27
+9030 TRAP: CURSOR ON: BACKGROUND 0: FOREGROUND 15: CURSOR 0, 31
 9040 PRINT: PRINT ERR$(ER); " in "; EL: END

@@ -4,7 +4,7 @@ nice_mp3 is an MP3 player for the NICE platform, under NiceMonMEGA65 on
 the MEGA65: a browser in BASIC (`MP3.BAS`) and a decoder and player in
 machine code (`MP3CORE.BIN`). README.md is the plan; steps 1 to 5, the decoder, the core,
 `MP3.BAS`, the decoder in the core, and release 1, V1.0, are done, and
-the player works on a MEGA65.
+V1.0 works on a MEGA65. V1.1 needs the 32 rows of NiceMonMEGA65 V3.2.
 
 ## Layout
 
@@ -85,7 +85,10 @@ the player works on a MEGA65.
   with the card as `--sd0` and BASIC typed with `-i`, and BASIC
   `LOAD`s the core from the card, as on the board. With `--step-time`
   niceemu runs at 1 MIPS, 50 times slower than the board, so its tests
-  play files at rates it keeps up with.
+  play files at rates it keeps up with. The tests that decode MP3 in
+  real time run with `--step-rate 50000000`, `BOARD_RATE` in the
+  Makefile, and fail on an underrun; only `make board-test` has the
+  card's real speed.
 - A test of `MP3.BAS` is a script of keys and the screen at its end.
   A new `.expected` is checked by hand before it is kept. The padding
   of CTRL-A after each key is the test's clock (LOG.md), so a script

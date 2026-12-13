@@ -1,4 +1,4 @@
- nice_mp3 V1.0                Halted                                 NICE/MUSIC
+ nice_mp3 V1.1                Halted                                 NICE/MUSIC
 
  The keys
 
@@ -16,7 +16,11 @@
    z                 shuffle, on or off
    q                 back to BASIC, with the folder and the settings kept
 
+   > marks the cursor, and * the track that plays
+
  Any key goes back to the list.
+
+
 
 
           ..

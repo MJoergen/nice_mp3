@@ -2,6 +2,40 @@
 
 Investigations: measurements, and the options weighed. Newest first.
 
+## 2026-12-13: nice_cpu and NiceMonMEGA65 V3.3 (V1.1)
+
+V1.0's files pass all of its tests with V3.3 unchanged: none of BASIC's
+new keywords is a name of `MP3.BAS`. The decoder takes the same
+instructions, 26.4M and 27.7M a second for the excerpts at 128 and
+320 kbit/s. `.ALIGN 2` makes the core 28,277 words, where 28,057. The
+decoder has no floats, so the faster FPU does nothing for it.
+
+**The 32 rows** go to the list, 22 rows where 18. No register tells the
+rows, so `MP3.BAS` asks entry 2 of the dispatch table for its version,
+`USR(4)`, which is 1.10 from V3.2 on. Measured in
+niceemu, on the folder Vast of 30 files: reading and sorting it takes
+365K instructions, and the title and the 22 full rows 662K, 13 ms at a
+CPI of 2. Step 3's 389K was for 8 names and 10 empty rows.
+
+**The speed of the board in the tests.** `--step-rate N` of niceemu
+counts N steps a second, so the tests play MP3 files in real time, where
+`--step-time` is 1 MIPS. The rate is 50 MIPS, 100 MHz at a CPI of 2;
+the board's CPI in Play was 1.57 to 1.89 for the MP3 files (step 5). At
+that rate all the streams of `mp3.bas` play with no underrun, and so do
+the five tracks of the folder Jazz in the browser, the test `real`. It
+does not model the wait for the SD card, so `make board-test` still has
+the last word.
+
+**Not taken:**
+
+- `ON FRAME GOSUB`, to call Play in place of the lines in the long
+  loops. A Play that takes longer than a frame, as when the FIFO fills,
+  would leave BASIC one statement between two calls, and the keys would
+  wait; the check costs each statement some 9 steps too.
+- `KEY(N)`, to tell SHIFT with a cursor key for the seek of 60 seconds.
+  It tells what is held now, not at the key that `GET` gives, which may
+  have waited among the keys typed ahead. `<` and `>` stay.
+
 ## 2026-12-02: the core on the board (step 5)
 
 `make board-test ETH=192.168.1.67`, on a MEGA65 with NiceMonMEGA65

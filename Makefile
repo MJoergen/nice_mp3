@@ -7,8 +7,8 @@
 # NICEMON=DIR, and NICEEMU=PATH use local copies instead.
 # make help lists the targets.
 
-NICE_CPU_TAG    := V3.1
-NICEEMU_SHA256  := b93c49fb292cadefe750dae6cb7d06625fb869918f22cc5650c3f00f9da023eb
+NICE_CPU_TAG    := V3.3
+NICEEMU_SHA256  := e1a77d051c66a1d50469c76f7991f9d66b47f5c4d0306826521d0a626c7a9f22
 MINIMP3_COMMIT  := 48e3a085f0e1a99446b34614e1e7f17f09dc2e82
 MINIMP3_SHA256  := eb4b44812cfe77a358aa1820462cc877473a8d97206009ebecd18b60a123875a
 
@@ -22,7 +22,7 @@ NICEBUILD   = $(PYTHON) $(NICE_CPU)/translator/nicebuild.py
 NICEMON_PY  = $(PYTHON) $(NICEMON)/tools/nicemon.py
 
 # The release: VERSION must be MP3.BAS's VN$.
-VERSION = V1.0
+VERSION = V1.1
 DIST    = build/dist
 
 # How to reach the board: ETH=IP or PORT=DEVICE, as NiceMonMEGA65's tools
@@ -245,17 +245,22 @@ build/test/%.nice: deps/vectors/%.bit build/decbench build/decbench.bin $(NICEEM
 # --step-time counts a step as a microsecond, so the sample player
 # takes the samples at their rate.
 CORE_STEPS = 60000000
+# The instructions a second of the board in Play: 100 MHz at a CPI of 2,
+# a little above those that make board-test measured for the MP3 files,
+# 1.57 to 1.89 (LOG.md, 2026-12-02).
+BOARD_RATE = 50000000
 CORE_RUN   = $(NICEEMU) -s -n $(CORE_STEPS) --step-time
 # The screen as the program printed it, from RUN to READY, without the
 # size of the core, which LOAD prints.
 CORE_SCREEN = sed -n -e 's/^|\(Words loaded:\) [0-9]*, \([0-9A-F]*\) to .*/\1 \2/p' \
               -e '/^|RUN$$/,/^|READY\.$$/s/^|//p'
-# mp3.bas: the MP3 files of the card, decoded with underruns, as the
-# decoder does not keep up at a step a microsecond. Its output is longer
-# than the screen, so it is taken from the console, from RUN to READY.
+# mp3.bas: the MP3 files of the card, at the speed of the board
+# (--step-rate), where the decoder keeps up, so that an underrun fails
+# the test. Its output is longer than the screen, so it is taken from the
+# console, from RUN to READY.
 # The rate of --pcm-wav is the first track's, and niceemu says so when
 # the next track has another; check.py reads the samples alone.
-MP3_STEPS  = 450000000
+MP3_STEPS  = 4000000000
 MP3_SCREEN = tr -d '\r' | sed -n '/^RUN$$/,/^READY\.$$/{s/^\(Words loaded:\) [0-9]*, \([0-9A-F]*\) to .*/\1 \2/;p}'
 
 core-test: build/test/core-play.ok build/test/core-mp3.ok
@@ -285,7 +290,7 @@ build/test/core-mp3.ok: build/test/core.img build/decode $(ROM) $(NICEEMU) tests
            tests/core/mp3.bas tests/core/mp3.expected
 	@cp --sparse=always build/test/core.img build/test/mp3.img
 	@{ tr '\n' '\r' < tests/core/mp3.bas; printf 'RUN\rHALT\r'; } > build/test/mp3.txt
-	@$(NICEEMU) -n $(MP3_STEPS) --step-time -i build/test/mp3.txt --sd0 build/test/mp3.img \
+	@$(NICEEMU) -n $(MP3_STEPS) --step-rate $(BOARD_RATE) -i build/test/mp3.txt --sd0 build/test/mp3.img \
 	  --pcm-wav build/test/mp3.wav $(ROM) 2> build/test/mp3.err | $(MP3_SCREEN) > build/test/mp3.out
 	@! grep -v "the rate changed after the first sample" build/test/mp3.err >&2
 	@diff -u tests/core/mp3.expected build/test/mp3.out || { echo "FAIL core: mp3"; exit 1; }
@@ -299,8 +304,11 @@ build/test/core-mp3.ok: build/test/core.img build/decode $(ROM) $(NICEEMU) tests
 # (tests/bas/keys.py), and the screen at the halt against NAME.expected.
 # play checks the samples played too (tests/bas/check.py), and quit the
 # MP3.CFG it wrote.
-BAS_TESTS = jazz blue allblues long back bonus mp3 play next keys help quit
-BAS_STEPS = 300000000
+# real and BAS_RATE_real: at the speed of the board, where MP3 files play
+# with no underrun.
+BAS_TESTS = jazz blue allblues long back bonus scroll mp3 real play next keys help quit
+BAS_STEPS = 2000000000
+BAS_RATE_real = $(BOARD_RATE)
 
 bas-test: $(foreach t,$(BAS_TESTS),build/test/bas-$(t).ok)
 
@@ -312,7 +320,7 @@ build/test/bas-%.ok: tests/bas/%.keys tests/bas/%.expected tests/bas/keys.py tes
                      tests/bas/quit.cfg build/test/bas-card.img $(ROM) $(NICEEMU)
 	@$(PYTHON) tests/bas/keys.py $< build/test/bas-$*.in
 	@cp --sparse=always build/test/bas-card.img build/test/bas-$*.img
-	@$(NICEEMU) -s -n $(BAS_STEPS) --step-time -i build/test/bas-$*.in --sd0 build/test/bas-$*.img \
+	@$(NICEEMU) -s -n $(BAS_STEPS) --step-rate $(or $(BAS_RATE_$*),1000000) -i build/test/bas-$*.in --sd0 build/test/bas-$*.img \
 	  --pcm-wav build/test/bas-$*.wav $(ROM) | sed -n '/^Screen:$$/,$$s/^|//p' > build/test/bas-$*.out
 	@diff -u tests/bas/$*.expected build/test/bas-$*.out || { echo "FAIL bas $*"; exit 1; }
 	@if [ $* = play ]; then $(PYTHON) tests/bas/check.py build/test/bas-play.wav || exit 1; fi

@@ -1,0 +1,4 @@
+# At the board's speed (BAS_RATE_real): Jazz, RETURN on 01, and the
+# folder plays to its end. An underrun of any of its five tracks would
+# leave "Too slow" in the panel
+down ret wait:50 down down ret wait:80000 halt

@@ -1,5 +1,24 @@
 # Release notes
 
+## V1.1
+
+For NiceMonMEGA65 V3.2 and later, whose screen has 32 rows. Copy both
+files, `MP3.BAS` and `MP3CORE.BIN`, into the folder `NICE` of the card
+again.
+
+- The list has 22 rows, where it had 18, and the panel and the keys are
+  at the bottom of the 32 rows.
+- On NiceMonMEGA65 V3.1 and older, `MP3.BAS` says that it needs V3.2,
+  and ends. V1.0 stays for those.
+- The page of help says what the marks `>` and `*` are.
+- Built with nice_cpu and NiceMonMEGA65 V3.3. The decoder gives the same
+  samples, in the same instructions. The core has 28,277 words, where
+  28,057.
+- The tests play MP3 files in `niceemu` at about the speed of the
+  board, and fail on an underrun.
+
+The known limits are those of V1.0.
+
 ## V1.0
 
 The first release: an MP3 player for the MEGA65 with NiceMonMEGA65

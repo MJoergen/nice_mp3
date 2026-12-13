@@ -26,6 +26,7 @@ the line TEST, so that CTRL-X halts the core. MUSIC has these:
   1.5 seconds, both at 2000 Hz, which niceemu keeps up with; and
   Tones/notes.txt.
 - Long/C.wav: 8-bit mono at 2000 Hz, 30 seconds, to seek in.
+- Vast/01.wav to 30.wav, more names than the list has rows.
 Only the Python standard library, mkfs.fat, and mtools are used.
 """
 
@@ -121,7 +122,8 @@ def files() -> dict[str, bytes]:
     flamenco = id3(2, [("TT2", latin("Flamenco Sketches")), ("TP1", latin("Miles Davis")),
                        ("TAL", latin("Kind of Blue")), ("TYE", latin("1959"))])
     flamenco += b"".join(frame(3, 160, 44100, "joint") for _ in range(60))
-    return {
+    vast = {f"MUSIC/Vast/{i:02}.wav": wav(2000, 1, 8, 100 * i) for i in range(1, 31)}
+    return vast | {
         "MUSIC/Jazz/01 So What.mp3": so_what,
         "MUSIC/Jazz/02 Freddie Freeloader.mp3": freddie,
         "MUSIC/Jazz/03 Blue in Green.mp3": blue,
@@ -149,7 +151,7 @@ def main() -> int:
     run("mkfs.fat", "-F", "32", "-s", "1", "-i", "4E494345", img)
     run("mmd", "-i", img, "::NICE", "::NICE/MUSIC", "::NICE/MUSIC/Jazz",
         "::NICE/MUSIC/Jazz/Bonus tracks", "::NICE/MUSIC/Tones",
-        "::NICE/MUSIC/Long")
+        "::NICE/MUSIC/Long", "::NICE/MUSIC/Vast")
     run("mcopy", "-i", img, core, "::NICE/MP3CORE.BIN")
     run("mcopy", "-i", img, bas, "::NICE/MP3.BAS")
     with tempfile.TemporaryDirectory() as tmp:

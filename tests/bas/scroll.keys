@@ -1,0 +1,4 @@
+# Vast, with 30 files: to the end by Page Down, which scrolls the list,
+# and 24 rows up, which scrolls it back by 3
+down down down down ret wait:50 pgdn pgdn up up up up up up up up up up
+up up up up up up up up up up up up up up wait:60 halt

@@ -19,5 +19,5 @@
 320   S = -1: DO: R = USR(C + 2): N = N + 1
 330     IF R > S THEN PRINT " SECOND"; R: S = R
 340   LOOP UNTIL R < 0
-350   PRINT " END"; R; " MANY CALLS"; -(N > 10)
+350   PRINT " END"; R; " MANY CALLS"; -(N > 10); " UNDERRUNS"; USR(C + 7)
 360 ENDPROC

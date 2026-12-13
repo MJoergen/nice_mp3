@@ -6,17 +6,21 @@ It runs on the MEGA65, R3 and R6, under
 [NiceMonMEGA65](https://github.com/MJoergen/NiceMonMEGA65). It browses
 the folders of the SD card, and plays the MP3 files in them.
 
-> **Status: release 1, V1.0, is done ([the plan](#the-plan)).**
+> **Status: V1.1, for NiceMonMEGA65 V3.2 and later and its 32 rows.
+> [The plan](#the-plan) of release 1 is done.**
 > `MP3.BAS`, the browser, and the core, which plays MP3 and WAV files,
-> with seek and the volume, are tested in `niceemu` and work on a
-> MEGA65. There the core plays 44.1 kHz stereo in real time, at
+> with seek and the volume, are tested in `niceemu`, and V1.0 works on
+> a MEGA65. There the core plays 44.1 kHz stereo in real time, at
 > 320 kbit/s too, in 64 to 73 % of the processor's time, as the board
 > counts it ([LOG.md](LOG.md)).
 
 ## What it needs
 
-- A MEGA65, R3 or R6, with NiceMonMEGA65 V3.1 or later. V3.1 has the
-  three things that the player needs:
+- A MEGA65, R3 or R6, with NiceMonMEGA65 V3.2 or later, whose screen
+  has the 32 rows that the browser fills
+  ([NiceMonMEGA65#183](https://github.com/MJoergen/NiceMonMEGA65/issues/183)).
+  On an older one `MP3.BAS` says so and ends. The player also needs
+  three things that NiceMonMEGA65 has from V3.1:
   - nice_cpu's sample player
     ([DEVICES.md §12.7](https://github.com/MJoergen/nice_cpu/blob/main/doc/DEVICES.md#127-sample-player)).
   - `USR`, a quiet call of machine code that gives a result
@@ -27,13 +31,13 @@ the folders of the SD card, and plays the MP3 files in them.
   only the files inside `NICE`, so the music goes there too, such as
   `NICE/MUSIC/`.
 - Speakers on the MEGA65's audio jack, or a monitor that plays HDMI
-  audio, whichever the V3.1 core sends the sound to.
+  audio, whichever the core of NiceMonMEGA65 sends the sound to.
 
 ## Installing
 
 On a PC, copy the two files of a release into `NICE`, and the music
 into a folder below it. `make dist` builds the release's archive,
-`build/dist/nice_mp3-V1.0.tar.gz`, with the two files, this README,
+`build/dist/nice_mp3-V1.1.tar.gz`, with the two files, this README,
 and the release notes. Without a PC slot, `make board-install
 ETH=IP` copies the two files over the board's Ethernet port:
 
@@ -57,7 +61,7 @@ or in `NICE` when there is no such folder.
 
 ## The screen
 
-The screen is NiceMonMEGA65's 80 columns by 28 rows. It has three
+The screen is NiceMonMEGA65's 80 columns by 32 rows. It has three
 parts: a title row with the folder, the list of the folder, and a
 panel at the bottom with the track that plays and the keys. The list
 and the panel are on the screen together, so the browser works while
@@ -66,7 +70,7 @@ a track plays.
 The browser, while a track plays:
 
 ```
- nice_mp3 V1.0                                          NICE/MUSIC/Miles Davis
+ nice_mp3 V1.1                                          NICE/MUSIC/Miles Davis
  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
    ..                                                                   <DIR>
    Bonus tracks/                                                        <DIR>
@@ -76,6 +80,14 @@ The browser, while a track plays:
    04 All Blues.mp3                                                   26.6 MB
    05 Flamenco Sketches.mp3                                           22.0 MB
    cover.jpg                                                          88.1 KB
+
+
+
+
+
+
+
+
 
 
 
@@ -215,7 +227,7 @@ the time in microseconds.
 
 **BASIC cannot keep the sound going.** The sample player's FIFO holds
 4096 samples: 93 ms at 44.1 kHz, three and a half frames of an MP3
-file. nice_cpu V3.1 has no interrupts, so whoever runs must put the
+file. nice_cpu has no interrupts, so whoever runs must put the
 next frame's samples into the FIFO before it runs empty. Decoding a
 frame is far too slow in BASIC, so the decoder is machine code, and so
 is the reading of the MP3 data while a track plays.
@@ -251,11 +263,11 @@ IMDCT a fifth, and the Huffman decoding a few percent.
 ### How the two talk
 
 `MP3.BAS` sets `HIMEM = 0x16000`, and `LOAD`s `MP3CORE.BIN` above it:
-`CORE` is `0x16000`. The core has 28,057 words: 12.8K of code, and
+`CORE` is `0x16000`. The core has 28,277 words: 13.0K of code, and
 15.3K of memory, which holds the decoder's tables, 2.1K words, its
 state and buffers, the buffer of the file, 4K words, and the C stack,
 2K words. It must end below `0x1DC00`, BASIC's
-default `HIMEM` on the MEGA65, and `make core` checks that; 3,687 words
+default `HIMEM` on the MEGA65, and `make core` checks that; 3,467 words
 are left. BASIC keeps the 57K words below `0x16000` for its program,
 the list of names, and its strings.
 
@@ -309,7 +321,7 @@ LOOP
 
 Each round must end well within the FIFO's 93 ms. With the core at
 64 to 73 % of the time on the board, BASIC has some 25 ms a round: enough for a key, and
-a redraw of the list, about 8 ms ([LOG.md](LOG.md)). The work that
+a redraw of the list, about 13 ms ([LOG.md](LOG.md)). The work that
 takes longer, the reading of a folder, its sort, and the reading of a
 tag, calls Play itself every 20 ms, with a line in each of its loops:
 
@@ -377,7 +389,7 @@ start.
 ## Building and testing
 
 As in nice_chess: `make deps` fetches nice_cpu at the pinned tag,
-`V3.1`, with its translator, runtime, and `niceemu`, NiceMonMEGA65 at
+`V3.3`, with its translator, runtime, and `niceemu`, NiceMonMEGA65 at
 the same tag, whose ROM it builds, and minimp3 at a pinned commit,
 with the conformance streams of its `vectors/`, into `deps/`. They need
 git, curl, Python 3, clang with the wasm32 target, a C compiler for the
@@ -399,14 +411,15 @@ builds the core, `build/MP3CORE.BIN`. `make test` runs:
   played whole, whose samples must be the host build's, to the sample,
   and three after a seek, by a Xing table, by the frames that BASIC
   gives, and by the bit rate, whose samples must be the end of the
-  host build's, from the frame where the seek lands. The decoder does
-  not keep up at `niceemu`'s one step a microsecond, so these play with
-  underruns, which add only silence;
+  host build's, from the frame where the seek lands. They play at
+  `niceemu`'s `--step-rate 50000000`, the board's instructions a second
+  at a CPI of 2, and no track may have an underrun;
 - `MP3.BAS` under the ROM in `niceemu`, on a card image with folders,
   long names, tags of every version and encoding, Xing and VBRI
   headers, and MP3 and WAV files: each test of `tests/bas/` types its keys and
   compares the screen at the end, and one compares the samples played
-  too. CTRL-X halts the core, as `MP3.CFG` of the card has the line
+  too. One plays a folder of MP3 files at `--step-rate 50000000`, with
+  no underrun. CTRL-X halts the core, as `MP3.CFG` of the card has the line
   `TEST`, so that `niceemu` shows the screen.
 
 `niceemu` gives the program all of its input at once, and BASIC keeps
@@ -420,7 +433,7 @@ instructions, per frame and per second of sound. Speed is measured in
 as a share of the processor's time on the board, through the cycles
 that nice_cpu's `bench/pipecycles.py` estimates.
 
-On the MEGA65, with NiceMonMEGA65 V3.1 and `ETH=IP`, its Ethernet
+On the MEGA65, with NiceMonMEGA65 V3.3 and `ETH=IP`, its Ethernet
 port, or `PORT=/dev/ttyUSBn`, its debug UART:
 
 - `make board-test` copies the core and six test files into
@@ -447,7 +460,7 @@ so the test has underruns.
    on the board ([LOG.md](LOG.md)).
 2. Is BASIC's time between two calls of Play enough while it reads a
    large folder or a slow tag? The long work calls Play every 20 ms,
-   and the redraw of the list takes about 8 ms ([LOG.md](LOG.md)), of
+   and the redraw of the list takes about 13 ms ([LOG.md](LOG.md)), of
    the 25 ms or so that the core leaves a round. It is enough for a
    folder of five songs on the board; a large folder is not tried yet.
 3. How long does `LOAD "MP3CORE.BIN"` take? 1.7 s on the board, for
