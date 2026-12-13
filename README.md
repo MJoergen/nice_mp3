@@ -10,7 +10,7 @@ the folders of the SD card, and plays the MP3 files in them.
 > [The plan](#the-plan) of release 1 is done.**
 > `MP3.BAS`, the browser, and the core, which plays MP3 and WAV files,
 > with seek and the volume, are tested in `niceemu`, and V1.0 works on
-> a MEGA65. There the core plays 44.1 kHz stereo in real time, at
+> a MEGA65, as V1.1's core does. There the core plays 44.1 kHz stereo in real time, at
 > 320 kbit/s too, in 64 to 73 % of the processor's time, as the board
 > counts it ([LOG.md](LOG.md)).
 

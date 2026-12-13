@@ -26,6 +26,13 @@ the five tracks of the folder Jazz in the browser, the test `real`. It
 does not model the wait for the SD card, so `make board-test` still has
 the last word.
 
+**On the board**, a MEGA65 with NiceMonMEGA65 V3.3.1, `make board-test`
+passed: every file in real time, with no underrun. The share of Play
+and the CPI of each file are those of V1.0 (2026-12-02, below), 64 % and
+1.77 for SIN.MP3, and 73 % and 1.89 for N320.MP3. LOAD took 1721 ms,
+where 1708. The test plays the files through the core; the browser's
+32 rows were tested in niceemu alone.
+
 **Not taken:**
 
 - `ON FRAME GOSUB`, to call Play in place of the lines in the long
