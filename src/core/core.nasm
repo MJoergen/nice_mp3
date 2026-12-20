@@ -6,7 +6,7 @@
 ; translated as the library module "core", then the monitor's stubs and
 ; the runtime (Makefile, build/MP3CORE.BIN).
 
-CORE            .EQU    0x16000
+CORE            .EQU    0x4E000
 
                 .ORG    CORE
                 JMP     _core_init      ; CORE + 0: Init

@@ -1,12 +1,14 @@
 10 REM nice_mp3: the browser, the tags, and the panel (README.md)
 20 REM MP3CORE.BIN plays; this program does the rest
-24 REM the screen's 32 rows need NiceMonMEGA65 V3.2, whose dispatch table,
-25 REM by its entry 2, at address 4, is 1.10
-26 IF USR(4) < 0x1000A THEN PRINT "nice_mp3 needs NiceMonMEGA65 V3.2 or later": END
-30 HIMEM = 0x16000: TRAP 9000: FE = 0: EM$ = ""
+24 REM the core at 0x4E000 needs NiceMonMEGA65 V4.0, whose programs start
+25 REM at 0x40000, below HIMEM, and the sample player, whose depth in
+26 REM PCM_STATUS is not 0, a MEGA65: the Nexys4DDR's reads 0
+27 IF HIMEM < 0x40000 THEN PRINT "nice_mp3 needs NiceMonMEGA65 V4.0 or later": END
+28 IF PEEK(0xFFFFFF0C) = 0 THEN PRINT "No sample player: nice_mp3 needs a MEGA65": END
+30 HIMEM = 0x4E000: TRAP 9000: FE = 0: EM$ = ""
 40 LOAD "MP3CORE.BIN"
 50 IF FE THEN PRINT "MP3CORE.BIN: "; EM$: END
-60 C = 0x16000: CP = C + 16: VN$ = "V1.1"
+60 C = 0x4E000: CP = C + 16: VN$ = "V2.0"
 70 R = USR(C): IF R < 0 THEN PRINT "No sample player: nice_mp3 needs a MEGA65": END
 75 IF R < 3 THEN PRINT "MP3CORE.BIN is older than MP3.BAS": END
 80 PROCSETUP: PROCCFG: PROCFIRST: PROCDRAW: PROCCUR

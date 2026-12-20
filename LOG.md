@@ -2,6 +2,44 @@
 
 Investigations: measurements, and the options weighed. Newest first.
 
+## 2026-12-20: nice_cpu V4.0 and NiceMonMEGA65 V4.0.1 (V2.0)
+
+nice_cpu V4.0 moves a program under the monitor from `0x8000` to
+`0x40000` (nice_cpu#257, NiceMonMEGA65#238). The program's RAM is
+`0x40000`–`0x5DFFF` on the MEGA65, and BASIC's default `HIMEM` is
+`0x5C800` from V4.0.1, below the TLS area of its client, where V4.0 had
+`0x5DC00`. The core moves by the same `0x38000`, from `0x16000` to
+`0x4E000`, so BASIC keeps its 57K words below it, and `CORE_TOP` is
+`0x5C800`. The pins are two now: NiceMonMEGA65's third number, V4.0.1,
+pins nice_cpu's V4.0.
+
+**The checks of `MP3.BAS`.** The dispatch table is 1.11 on V3.4 to
+V4.0, so its version does not tell V4.0 from V3.5. `HIMEM` does: up to
+`0x1DC00` before V4.0, and above `0x40000`, where BASIC's program
+starts, from V4.0 on. The Nexys4DDR's `HIMEM` is `0x4DC00`, below the
+core, so `MP3.BAS` reads `PCM_STATUS`, `0xFFFFFF0C`, as the core's Init
+does, before it sets `HIMEM`: 0 is no sample player. In niceemu, V3.3's
+ROM gives "nice_mp3 needs NiceMonMEGA65 V4.0 or later", and on the
+Nexys4DDR with V4.0.1 `MP3.BAS` gives "No sample player: nice_mp3 needs
+a MEGA65". None of BASIC's keywords since V3.3, `COMPILE`, `FRAMELINE`,
+`PACK`, `UNPACK$`, `WINDOW`, `PROFILE`, and `TLS`, is a name of
+`MP3.BAS`.
+
+**The size and the speed.** nice_cpu's quick instructions (V3.5) make
+the core 25,908 words, where 28,277: 10.6K of code, where 13.0K, and
+the same 15.3K of memory. The decoder takes the same instructions to
+within 0.03 %: decbench on SIN.MP3 25.39M a second, and on N320.MP3
+27.94M, with V4.0 and V3.3 alike.
+
+**On the board**, a MEGA65 R6 with NiceMonMEGA65 V4.0.1,
+`make board-test` passed: every file in real time, with no underrun.
+The share of Play and the CPI of each file are those of V1.1, 64 % and
+1.77 for SIN.MP3, and 73 % and 1.89 for N320.MP3; S16.WAV's CPI is
+2.52, where 2.54. LOAD took 1564 ms, where 1721, for the smaller
+core. After `make board-install`, `RUN "/MP3"` showed V2.0's browser,
+and played a song of the folder `mp3` from it, 27 s of it while the
+link watched. The R3 was not tried.
+
 ## 2026-12-13: nice_cpu and NiceMonMEGA65 V3.3 (V1.1)
 
 V1.0's files pass all of its tests with V3.3 unchanged: none of BASIC's

@@ -4,8 +4,9 @@ nice_mp3 is an MP3 player for the NICE platform, under NiceMonMEGA65 on
 the MEGA65: a browser in BASIC (`MP3.BAS`) and a decoder and player in
 machine code (`MP3CORE.BIN`). README.md is the plan; steps 1 to 5, the decoder, the core,
 `MP3.BAS`, the decoder in the core, and release 1, V1.0, are done, and
-V1.0 works on a MEGA65. V1.1 needs the 32 rows of NiceMonMEGA65 V3.2;
-its core passed `make board-test`.
+V1.0 works on a MEGA65. V1.1 is for NiceMonMEGA65 V3.2 to V3.5, and
+V2.0 for V4.0 and later, whose programs start at 0x40000; V2.0 works
+on a MEGA65 R6.
 
 ## Layout
 
@@ -15,12 +16,12 @@ its core passed `make board-test`.
   `mp3tab.h` is written by `tools/mktables.py` (`make tables`);
   `huffman.h` is minimp3's tables, unchanged.
 - `src/core/`: the core, `MP3CORE.BIN`: `core.nasm`, the jump table at
-  `CORE` (0x16000) and the runtime's vectors, then `core.c` and the
+  `CORE` (0x4E000) and the runtime's vectors, then `core.c` and the
   decoder, translated as nicewasm's library module `core`, so that its
   state lasts from one `USR` call to the next; `core.h` has its
   results. The calls are the README's table, "How the two talk".
   `make core` fails when the core reaches BASIC's default HIMEM,
-  0x1DC00.
+  0x5C800.
 - `src/MP3.BAS`: the browser, in NiceMonMEGA65's BASIC: the folders,
   the tags and formats, the panel, the keys, the play order, and
   `MP3.CFG`. Variables avoid BASIC's keywords (`IP`, `ON`, `PI`, `TI`,
@@ -55,7 +56,7 @@ its core passed `make board-test`.
   (`translator/nicebuild.py`), the runtime and libc, the docs of the CPU
   and its devices (`doc/ISA.md`, `doc/DEVICES.md`), and the cycle model
   (`bench/pipecycles.py`). `deps/NiceMonMEGA65-TAG` is the board's
-  repository at the same tag: the ROM (`build/rom_test.bin`, which
+  repository at `NICEMON_TAG`, a release that pins nice_cpu's tag: the ROM (`build/rom_test.bin`, which
   `make deps` builds), the monitor's header and stubs (`monitor/mon.h`,
   `mon.nasm`, `mon_c.nasm`), and BASIC's docs (`basic/README.md`).
   `deps/minimp3` is the reference decoder, and `deps/vectors` its
@@ -97,7 +98,7 @@ its core passed `make board-test`.
 - Speed is measured in niceemu instructions, which are deterministic.
   Report figures as instructions, and as a share of the board's 100 MHz
   through the CPI that `pipecycles.py` estimates.
-- Pins (`NICE_CPU_TAG`, `MINIMP3_COMMIT`, the SHA-256 sums) are raised
+- Pins (`NICE_CPU_TAG`, `NICEMON_TAG`, `MINIMP3_COMMIT`, the SHA-256 sums) are raised
   by hand, deliberately, not as a side effect.
 - The docs are written in short, plain, factual sentences, and say what
   is true now. Measurements and history go in LOG.md.

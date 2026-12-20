@@ -1,19 +1,21 @@
 # nice_mp3: an MP3 player for the NICE platform.
 #
 # The NICE toolchain comes from nice_cpu at a pinned release tag, the
-# monitor's ROM and its header from NiceMonMEGA65 at the same tag, and
+# monitor's ROM and its header from NiceMonMEGA65 at a release that pins
+# that tag, and
 # the reference decoder and the conformance streams from minimp3 at a
 # pinned commit. make deps fetches them into deps/. NICE_CPU=DIR,
 # NICEMON=DIR, and NICEEMU=PATH use local copies instead.
 # make help lists the targets.
 
-NICE_CPU_TAG    := V3.3
-NICEEMU_SHA256  := e1a77d051c66a1d50469c76f7991f9d66b47f5c4d0306826521d0a626c7a9f22
+NICE_CPU_TAG    := V4.0
+NICEMON_TAG     := V4.0.1
+NICEEMU_SHA256  := 44fdff55bc9659cf3cfb52a969c745aa031064c4977ce97c6ee658f89df49bdd
 MINIMP3_COMMIT  := 48e3a085f0e1a99446b34614e1e7f17f09dc2e82
 MINIMP3_SHA256  := eb4b44812cfe77a358aa1820462cc877473a8d97206009ebecd18b60a123875a
 
 NICE_CPU ?= deps/nice_cpu-$(NICE_CPU_TAG)
-NICEMON  ?= deps/NiceMonMEGA65-$(NICE_CPU_TAG)
+NICEMON  ?= deps/NiceMonMEGA65-$(NICEMON_TAG)
 NICEEMU  ?= deps/niceemu-$(NICE_CPU_TAG)-x86_64-linux/niceemu
 PYTHON   ?= python3
 CC       ?= cc
@@ -22,7 +24,7 @@ NICEBUILD   = $(PYTHON) $(NICE_CPU)/translator/nicebuild.py
 NICEMON_PY  = $(PYTHON) $(NICEMON)/tools/nicemon.py
 
 # The release: VERSION must be MP3.BAS's VN$.
-VERSION = V1.1
+VERSION = V2.0
 DIST    = build/dist
 
 # How to reach the board: ETH=IP or PORT=DEVICE, as NiceMonMEGA65's tools
@@ -82,7 +84,7 @@ CORE_CLANG = $${CLANG:-clang} --target=wasm32 -mbulk-memory -mtail-call -O2 -W -
 CORE_WASM  = --library core --no-bounds-checks --trust-alignment --byte-windows
 # The core must end below BASIC's default HIMEM on the MEGA65's 128K
 # words, the top of the room that a program's HIMEM may give it.
-CORE_TOP   = 0x1DC00
+CORE_TOP   = 0x5C800
 # The ROM of the monitor and BASIC, as NiceMonMEGA65's own tests run it.
 ROM        = $(NICEMON)/build/rom_test.bin
 
@@ -93,8 +95,8 @@ help:
 	@echo "nice_mp3: an MP3 player for the NICE platform"
 	@echo ""
 	@echo "  make help        show this text (the default)"
-	@echo "  make deps        fetch nice_cpu, niceemu, and NiceMonMEGA65 $(NICE_CPU_TAG), minimp3,"
-	@echo "                   and its conformance streams into deps/"
+	@echo "  make deps        fetch nice_cpu and niceemu $(NICE_CPU_TAG), NiceMonMEGA65 $(NICEMON_TAG),"
+	@echo "                   minimp3, and its conformance streams into deps/"
 	@echo "  make all         build the decoder's tools for the host, the bench for NICE,"
 	@echo "                   and the core"
 	@echo "  make core        build the core, build/MP3CORE.BIN"
@@ -109,7 +111,7 @@ help:
 	@echo "  make clean       remove build/"
 	@echo "  make distclean   remove build/ and deps/"
 	@echo ""
-	@echo "On the MEGA65 with NiceMonMEGA65 $(NICE_CPU_TAG), with ETH=IP (its Ethernet port) or"
+	@echo "On the MEGA65 with NiceMonMEGA65 $(NICEMON_TAG), with ETH=IP (its Ethernet port) or"
 	@echo "PORT=/dev/ttyUSBn (its debug UART); TCP=PORT drives niceemu --link PORT instead:"
 	@echo "  make board-test     copy the core and test files to NICE/MP3TEST of its card, and"
 	@echo "                      play each in real time: no underrun, and the share of Play"
@@ -125,8 +127,8 @@ deps/nice_cpu-$(NICE_CPU_TAG):
 	git clone --quiet --depth 1 --branch $(NICE_CPU_TAG) -c advice.detachedHead=false \
 	  https://github.com/MJoergen/nice_cpu $@
 
-deps/NiceMonMEGA65-$(NICE_CPU_TAG):
-	git clone --quiet --depth 1 --branch $(NICE_CPU_TAG) --recurse-submodules --shallow-submodules \
+deps/NiceMonMEGA65-$(NICEMON_TAG):
+	git clone --quiet --depth 1 --branch $(NICEMON_TAG) --recurse-submodules --shallow-submodules \
 	  -c advice.detachedHead=false https://github.com/MJoergen/NiceMonMEGA65 $@
 
 $(NICEMON)/build/rom_test.bin: | $(NICEMON)
@@ -192,7 +194,7 @@ build/MP3CORE.BIN: $(CORE_SRC) $(CORE_H) src/core/core.nasm tools/heap_base.py M
 	@end=$$(tail -1 $@ | cut -d' ' -f1); \
 	  if [ $$((0x$$end)) -ge $$(($(CORE_TOP))) ]; then \
 	    echo "FAIL core: it ends at $$end, past BASIC's default HIMEM, $(CORE_TOP)"; rm $@; exit 1; fi; \
-	  echo "MP3CORE.BIN: $$((0x$$end + 1 - 0x16000)) words, $$(($(CORE_TOP) - 0x$$end - 1)) left below $(CORE_TOP)"
+	  echo "MP3CORE.BIN: $$((0x$$end + 1 - 0x4E000)) words, $$(($(CORE_TOP) - 0x$$end - 1)) left below $(CORE_TOP)"
 
 tables:
 	$(PYTHON) tools/mktables.py > src/decoder/mp3tab.h

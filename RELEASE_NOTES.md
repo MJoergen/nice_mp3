@@ -1,5 +1,26 @@
 # Release notes
 
+## V2.0
+
+For NiceMonMEGA65 V4.0 and later, which run a program from `0x40000`,
+where V3.5 and before ran it from `0x8000`. Copy both files, `MP3.BAS`
+and `MP3CORE.BIN`, into the folder `NICE` of the card again: the files
+of V1.1 do not run under V4.0, and those of V2.0 not under V3.5 or
+before. V1.1 stays for those.
+
+- The core is at `0x4E000`, where it was at `0x16000`, and `MP3.BAS`
+  sets `HIMEM` there. It ends below `0x5C800`, BASIC's `HIMEM` on the
+  MEGA65 from V4.0.1, so it leaves the TLS area of HTTPS alone.
+- On NiceMonMEGA65 V3.5 and older, `MP3.BAS` says that it needs V4.0,
+  and ends. On a board without the sample player, the Nexys4DDR, it
+  says that it needs a MEGA65 before it loads the core.
+- Built with nice_cpu V4.0 and NiceMonMEGA65 V4.0.1. The decoder gives
+  the same samples, in the same instructions. The core has 25,908
+  words, where 28,277, by nice_cpu's quick instructions, and `LOAD`
+  reads it in 1.6 s, where 1.7.
+
+The known limits are those of V1.0.
+
 ## V1.1
 
 For NiceMonMEGA65 V3.2 and later, whose screen has 32 rows. Copy both
