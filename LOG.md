@@ -2,6 +2,61 @@
 
 Investigations: measurements, and the options weighed. Newest first.
 
+## 2026-12-31: a decoder in BASIC, and the COMPILE that it needs
+
+Can BASIC alone decode and play, with `COMPILE` of NiceMonMEGA65? Not
+with V4.0.1's. With a better compiler, and no new hardware, it can by
+nice_cpu's model of the core. None of this ran on a board.
+
+**Today's `COMPILE`.** Three inner loops, the window of the synthesis,
+the DCT, and the Huffman codes, in compiled BASIC on V4.0.1's ROM in
+niceemu, with the cycles of `pipecycles.py`:
+
+| Loop | Today | Words, arrays at fixed places | And variables in registers |
+|---|---:|---:|---:|
+| The window, 1920 products | 231K cycles | 39K | 21K |
+| The DCT, 4 slots | 99K | 12K | 7.7K |
+| The Huffman codes, 128 pairs | 89K | 22K | 13K |
+
+The rest scaled from these, 44.1 kHz stereo takes over 400 % of the
+processor. The FPU, the doubles' two words, and the routine that finds
+an element take the time.
+
+**The whole decoder.** `proto/mp3dec.bas` is `mp3dec.c` in BASIC, stage
+by stage, and `proto/bascomp.py` the prototype of a compiler for it
+(proto/README.md). `make proto-test`: its samples are the C decoder's to
+the bit for all 15 conformance streams, played in niceemu at 50 MIPS
+with no underrun. For a song at 44.1 kHz stereo and 320 kbit/s, two
+frames of it:
+
+| The compiler | Instructions a second | Of 100 MHz |
+|---|---:|---:|
+| All of it | 25.2M | 53 % |
+| No check of an overflow (`--wrap`) | 21.5M | 48 % |
+| The math unit's operands always written (`--no-mpu-reuse`) | 26.3M | 56 % |
+| The variables in memory (`--no-regs`) | 34.9M | 79 % |
+| And a call for each element, as today (`--call-arrays`) | 99.2M | 243 % |
+
+At 128 kbit/s it is 21.7M instructions and 46 %. The C decoder takes
+27.7M, and 54 % by the same model. The window has 35 % of the
+instructions, the IMDCT 19 %, the Huffman codes 14 %, and the DCT 13 %.
+
+**What the 53 % leaves out**, by estimate: the card's reads, 13 % at
+320 kbit/s from the 330 cycles a byte of 2026-12-02; the program's lines
+outside the procedures, which BASIC interprets, 2 to 3 %; and BASIC's
+own `poll_tick`, 4,230 times a second, about 1 %. That is about 70 %. The
+model and the card gave less than the board for the C core, which takes
+73 % there, so the board would show some 70 to 75 %, as the core.
+
+**A dot product** as a routine of the ROM took 16 cycles a product, and
+the loop with its variables in registers 11, as each element of the
+window serves two products there.
+
+**The size.** The code is 9.7K words, and the arrays and tables 23K. The
+program's lines are some 21K words more, so it fits the 116K words below
+`HIMEM`. No procedure has more than 30 variables, within the 31 of
+today's `COMPILE`.
+
 ## 2026-12-20: nice_cpu V4.0 and NiceMonMEGA65 V4.0.1 (V2.0)
 
 nice_cpu V4.0 moves a program under the monitor from `0x8000` to

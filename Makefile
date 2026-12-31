@@ -89,7 +89,7 @@ CORE_TOP   = 0x5C800
 ROM        = $(NICEMON)/build/rom_test.bin
 
 .PHONY: board-test board-install dist
-.PHONY: help all deps core test unit-test host-test ub-test nice-test core-test bas-test bench tables clean distclean
+.PHONY: help all deps core test unit-test host-test ub-test nice-test core-test bas-test bench tables proto-test proto-bench clean distclean
 
 help:
 	@echo "nice_mp3: an MP3 player for the NICE platform"
@@ -106,6 +106,8 @@ help:
 	@echo "                   the monitor's ROM in niceemu, and MP3.BAS there, by its keys"
 	@echo "                   (make -j runs the tests side by side)"
 	@echo "  make bench FILE=x.mp3   decode a file on niceemu and count the instructions"
+	@echo "  make proto-test  the decoder in BASIC (proto/README.md) against the C decoder"
+	@echo "  make proto-bench PROTO_FILE=x.mp3   its cycles, by procedure (a file of 44.1 kHz)"
 	@echo "  make tables      write src/decoder/mp3tab.h again (tools/mktables.py)"
 	@echo "  make dist        build/dist/nice_mp3-$(VERSION).tar.gz: MP3.BAS, MP3CORE.BIN, and the docs"
 	@echo "  make clean       remove build/"
@@ -333,6 +335,37 @@ build/test/bas-%.ok: tests/bas/%.keys tests/bas/%.expected tests/bas/keys.py tes
 	@touch $@
 
 # ---- The measurements ----
+
+# The decoder in BASIC, for the COMPILE that proto/README.md proposes: the
+# prototype of that compiler makes a program of it, which plays each
+# stream at the board's rate, and must play the C decoder's samples.
+PROTO      = proto/bascomp.py proto/mp3tab.bas proto/mp3dec.bas
+PROTO_FILE ?= deps/vectors/l3-sin1k0db.bit
+
+proto-test: $(foreach v,$(VECTORS),build/test/proto-$(v).ok)
+
+proto/mp3tab.bas: proto/mktab.py $(DEC) $(DECH)
+	$(PYTHON) proto/mktab.py > $@.tmp && mv $@.tmp $@
+
+build/proto.bin: $(PROTO) Makefile | $(NICE_CPU)
+	@mkdir -p $(@D)
+	$(PYTHON) proto/bascomp.py $(PROTO_FLAGS) proto/mp3tab.bas proto/mp3dec.bas --map build/proto.map -o build/proto.nasm
+	$(PYTHON) $(NICE_CPU)/assembler/niceasm.py --symbols build/proto.sym -o $@ build/proto.nasm
+
+build/frames: proto/frames.c $(DEC) $(DECH) Makefile
+	@mkdir -p $(@D)
+	$(CC) $(HOSTFLAGS) -o $@ proto/frames.c $(DEC)
+
+build/test/proto-%.ok: deps/vectors/%.bit build/proto.bin build/frames proto/check.py $(NICEEMU)
+	@mkdir -p $(@D)
+	@$(PYTHON) proto/check.py --emu $(NICEEMU) --map build/proto.map --frames build/frames build/proto.bin $<
+	@touch $@
+
+# The cycles of a second of PROTO_FILE, by procedure. PROTO_FLAGS turns
+# a part of the compiler off: remove build/proto.bin first.
+proto-bench: build/proto.bin $(NICEEMU)
+	@$(PYTHON) proto/profile.py --emu $(NICEEMU) --cycles $(NICE_CPU)/bench/pipecycles.py \
+	  --sym build/proto.sym build/proto.bin $(PROTO_FILE)
 
 # The instructions of decoding FILE on niceemu. The board runs the
 # pipelined core at 100 MHz, at about 1.96 cycles an instruction on

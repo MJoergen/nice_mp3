@@ -46,6 +46,9 @@ on a MEGA65 R6.
 - `tests/board/`: the board's test: `files.py` makes its files,
   `board.bas` plays them on the board, and `check.py` checks what it
   prints.
+- `proto/`: the decoder in BASIC, `mp3dec.bas`, for a faster `COMPILE`
+  that NiceMonMEGA65 does not have, and `bascomp.py`, the prototype of
+  that compiler; `README.md` there has the dialect. No release has it.
 - `RELEASE_NOTES.md`: a section a release; `make dist` needs the one
   of `VERSION`, which must be `MP3.BAS`'s `VN$`.
 - `tests/vectors.sha256`: the sums of the conformance streams.
@@ -69,6 +72,7 @@ on a MEGA65 R6.
     make core           # build/MP3CORE.BIN
     make -j test        # host, UBSan, NICE, core, and MP3.BAS tests; run after every change
     make bench FILE=x.mp3   # instructions of decoding a file in niceemu
+    make -j proto-test  # the decoder in BASIC against the C decoder
     make dist           # build/dist/nice_mp3-VERSION.tar.gz
     make board-test ETH=IP  # the core on the MEGA65 (TCP=PORT: niceemu --link)
 
