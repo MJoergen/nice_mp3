@@ -71,9 +71,9 @@ start. No release has it yet. It needs NiceMonMEGA65 V4.2, whose
 `COMPILE` is fast enough for it
 ([NiceMonMEGA65#279](https://github.com/MJoergen/NiceMonMEGA65/issues/279)),
 and says so on an older one. `make pure` builds `build/MP3PURE.BAS`.
-Its text is
-what `LIST` shows after `RENUMBER`, with a section for each part. Copy it
-into `NICE`, and:
+Its
+text is what `LIST` shows after `RENUMBER`, with a section for each part.
+Copy it into `NICE`, and:
 
     RUN "MP3PURE"
 
@@ -462,8 +462,9 @@ busy. So `tests/bas/keys.py` puts 150 bytes of CTRL-A, which
 `make pure-test` tests `MP3PURE.BAS`, which `tools/mkbasic.py` makes of
 `src/MP3.BAS` and `src/basic/`: the 15 streams, whose samples must be the
 host build's with no underrun, the core's test of seeks, the tests of
-`tests/bas/`, and its text, which BASIC must save as it is. It needs NiceMonMEGA65 V4.2, which is not the pin, so `make
-test` leaves it out. `PURE_NICEMON=DIR` names a checkout of it.
+`tests/bas/`, and its text, which BASIC must save as it is. It needs
+NiceMonMEGA65 V4.2, which is not the pin, so `make test` leaves it out.
+`PURE_NICEMON=DIR` names a checkout of it.
 
 `make bench FILE=x.mp3` decodes a file in `niceemu` and prints the
 instructions, per frame and per second of sound. Speed is measured in

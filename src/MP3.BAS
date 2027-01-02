@@ -6,6 +6,7 @@
 27 IF HIMEM < 0x40000 THEN PRINT "nice_mp3 needs NiceMonMEGA65 V4.0 or later": END
 28 IF PEEK(0xFFFFFF0C) = 0 THEN PRINT "No sample player: nice_mp3 needs a MEGA65": END
 30 HIMEM = 0x4E000: TRAP 9000: FE = 0: EM$ = ""
+35 CLS: OC = SCRCOL(0, 0): REM the user's colors, for the end
 40 LOAD "MP3CORE.BIN"
 50 IF FE THEN PRINT "MP3CORE.BIN: "; EM$: END
 60 C = 0x4E000: CP = C + 16: VN$ = "V2.0"
@@ -37,8 +38,7 @@
 286   GL = -1: GX = 0: GK = 0: QL = -1: QX = 0: QE = 0: QK = 0: CF$ = "": PF$ = ""
 288   GT$ = "": GA$ = "": GF$ = "": GLT$ = "": QT$ = "": QA$ = "": QF$ = "": QLT$ = ""
 289   AR$ = "": AL$ = "": YR$ = "": A$ = "": GN$ = ""
-290   REM the user's colors, the monitor's word at 0xFFFFF002, for the end
-300   OC = PEEK(0xFFFFF002): CURSOR OFF
+300   CURSOR OFF
 310 ENDPROC
 320 REM the bit rates of Layer III, MPEG-1 and MPEG-2, and the rates of MPEG-1
 330 DATA 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320
@@ -445,8 +445,8 @@
 5020 DEF PROCQUIT
 5030   LOCAL R
 5040   R = USR(C + 6): PROCSAVECFG
-5050   FOREGROUND (OC >> 16) AND 15, (OC >> 12) AND 15, (OC >> 8) AND 15
-5060   BACKGROUND (OC >> 28) AND 15, (OC >> 24) AND 15, (OC >> 20) AND 15
+5050   FOREGROUND (OC >> 8) AND 15, (OC >> 4) AND 15, OC AND 15
+5060   BACKGROUND (OC >> 20) AND 15, (OC >> 16) AND 15, (OC >> 12) AND 15
 5070   CLS: CURSOR ON
 5080 ENDPROC
 5090 REM

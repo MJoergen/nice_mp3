@@ -29,7 +29,7 @@ DEF PROCYINIT
 ENDPROC
 REM the FIFO emptied, and the player stopped
 DEF PROCYRESET
- POKE 0xFFFFFF0C, -2147483648: YG% = 0: YX% = 0
+ SAMPLE: YG% = 0: YX% = 0
 ENDPROC
 DEF PROCYSTOP
  DCLOSE#2: YI% = 0: PROCYRESET
@@ -158,16 +158,15 @@ REM the end, once the last sample played, or an error
 DEF PROCYPLAY
  LOCAL S, Q
  IF YI% = 0 THEN YC = -101: ENDPROC
- IF YG% THEN IF PEEK(0xFFFFFF0C) AND 0x8000 THEN POKE 0xFFFFFF0C, 0: IF YX% = 0 THEN YD% = YD% + 1
  Q = TI
  DO UNTIL YX%
-  IF (PEEK(0xFFFFFF0C) AND 0x1FFF) > 3520 OR TI - Q > 50000 THEN EXIT
+  IF RSAMPLE > 3520 OR TI - Q > 50000 THEN EXIT
   IF YI% = 1 THEN PROCYWSTEP ELSE PROCYMSTEP
   IF YY% THEN YC = -109: ENDPROC
  LOOP
- S = PEEK(0xFFFFFF0C) AND 0x1FFF
- REM the FIFO first, then the rate, then the flag of running dry
- IF YG% = 0 AND YU% = 0 THEN IF S > 3520 OR YX% THEN POKE 0xFFFFFF0B, YH: POKE 0xFFFFFF0C, 0: YG% = 1
+ S = RSAMPLE
+ REM the FIFO first, then the rate
+ IF YG% = 0 AND YU% = 0 THEN IF S > 3520 OR YX% THEN POKE 0xFFFFFF0B, YH: YG% = 1
  IF YX% AND YG% AND S = 0 THEN YC = -1 ELSE YC = INT((YW - S) / YH)
 ENDPROC
 REM up to 576 samples of a WAV file
@@ -176,7 +175,9 @@ DEF PROCYWSTEP
   PROCYREAD(0, MIN(2048, YL)): BP% = 0: BN% = N% - (N% MOD YA): YL = YL - BN%
   IF BN% = 0 THEN YX% = 1: ENDPROC
  ENDIF
- N% = MIN((BN% - BP%) / YA, 576): YW = YW + N%: PROCYWOUT
+ N% = MIN((BN% - BP%) / YA, 576): YW = YW + N%
+ IF YG% THEN IF RSAMPLE = 0 THEN YD% = YD% + 1
+ PROCYWOUT
 ENDPROC
 REM the next granule of an MP3 file, and its frame before that
 DEF PROCYMSTEP
@@ -202,6 +203,8 @@ DEF PROCYMSTEP
   PROCWINDOW
  NEXT
  PROCKEEP
+ REM the FIFO is empty here only when it ran dry
+ IF YG% THEN IF RSAMPLE = 0 THEN YD% = YD% + 1
  PROCOUT
  YW = YW + 576: GR% = GR% + 1
  IF GR% >= NG% THEN PROCSAVE: BP% = BP% + FS%

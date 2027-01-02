@@ -1,3 +1,4 @@
-# Tones: A.wav plays, then the list goes to Long, and n finds the name of
-# B.wav, which L$ has no more, in the folder that plays
-r down down down ret wait:50 down ret wait:10 del wait:30 up ret wait:30 n wait:20 halt
+# Tones: A.wav plays and pauses, then the list goes to Long, and n finds
+# the name of B.wav, which L$ has no more, in the folder of the track. The
+# pause keeps A.wav from its end, whose time depends on the player's speed
+r down down down ret wait:50 down ret wait:10 space del wait:30 up ret wait:30 n wait:20 halt

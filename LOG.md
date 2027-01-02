@@ -43,6 +43,17 @@ again, and the list stops with a message when 5,000 words are left: 366
 names of 40 characters, or 500 of 20. `LOAD` from the card takes 4.8 s,
 and the start under a second.
 
+**`PEEK` and `POKE`.** `MP3PURE.BAS` had 5 and 8 of them, and has 5
+`POKE`s now: three for the samples, and two for the rate, at the start and
+for a pause. `SAMPLE` alone resets the player, `RSAMPLE` has the samples
+in the FIFO, and `SCRCOL` the user's colors. An underrun is a FIFO that
+is empty when samples go in, and no longer the flag of `PCM_STATUS`. Both
+find the same tracks. The flag was read once a call of Play, so a call
+that ran dry twice counted once: at 12 to 16 MIPS the count is twice the
+flag's, and the same where each granule runs dry. The load on the R6 is as
+in the table, within 0.1 points. The five need two statements that BASIC
+does not have.
+
 **Not done:** the R3 is not tried, and no file played to its end on the
 board but the WAV.
 

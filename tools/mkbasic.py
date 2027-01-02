@@ -36,10 +36,10 @@ START = """\
 10 REM nice_mp3 in BASIC alone: tools/mkbasic.py made it of src/MP3.BAS,
 20 REM the browser, and of src/basic, the player and the decoder
 24 REM COMPILE needs MULH, SAR, and GET# of an array, NiceMonMEGA65 V4.2,
-25 REM and the sound the sample player, whose depth in PCM_STATUS is not 0
-26 REM on a MEGA65: the Nexys4DDR's reads 0
-28 IF PEEK(0xFFFFFF0C) = 0 THEN PRINT "No sample player: nice_mp3 needs a MEGA65": END
-30 VK = 0: FE = 0: EM$ = "": TRAP 9000: VK = MULH(65536, 65536)
+25 REM and the sound the sample player of a MEGA65: SAMPLE is an error
+26 REM without it, as on the Nexys4DDR
+30 VK = 0: FE = 0: EM$ = "": TRAP 9000: VK = MULH(65536, 65536): SAMPLE
+35 CLS: OC = SCRCOL(0, 0): REM the user's colors, for the end
 40 VN$ = "%s in BASIC": PRINT "nice_mp3 "; VN$; ": one moment ..."
 50 PROCSETUP: PROCYINIT
 %s
@@ -80,6 +80,7 @@ def browser(compiled: List[str]) -> List[str]:
                     f"{number + 2}   IF R = -109 THEN = YE$"]
         if number == 9000:
             out.append('9005 IF VK <> 1 THEN PRINT "nice_mp3 in BASIC needs NiceMonMEGA65 V4.2 or later": END')
+            out.append('9006 IF ER = 115 OR ER = 116 THEN PRINT "No sample player: nice_mp3 needs a MEGA65": END')
     text = "\n".join(out)
     for left in ("USR(", "C +", "CP"):
         if re.search(r"(?<![\w$])" + re.escape(left), text):
