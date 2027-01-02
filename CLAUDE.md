@@ -51,7 +51,11 @@ on a MEGA65 R6.
   whose procedures are compiled; `mp3tab.bas`, its tables, written by
   `tools/mkbastab.py`; and `player.bas`, `core.c` in BASIC.
   `tools/mkbasic.py` joins them with `src/MP3.BAS`, whose `USR` calls
-  become procedures, so a change of the browser is a change of both.
+  become procedures, so a change of the browser is a change of both. It
+  writes the text as `LIST` shows it with `LISTO 7`, renumbered: a comment
+  that is not indented starts a section, `REM ##`. In a procedure, an
+  `ENDPROC` inside an `IF` goes on the line of an `IF`, as `LIST` loses a
+  level of its indent otherwise, and hex has no leading zeros.
 - `tests/pure/`: its tests. `stream.bas`, `mp3.bas`, `board.bas`, and
   `keys.bas` take the place of the browser's main loop; the last two are
   for the board, with files in `NICE/MP3TEST`.

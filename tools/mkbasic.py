@@ -8,18 +8,23 @@ Usage: mkbasic.py OUT [TEST.bas]
 TEST.bas has lines for a test, which take the place of the browser's main
 loop, its lines from 80 to 180.
 
-The browser's lines keep their numbers, but for its first ones, which load
-the core: START below takes their place. Each call of the core, USR(C + n,
-...), becomes one of a procedure of player.bas. The lines of src/basic have
-no numbers, and get those from 10000 on. In player.bas, @TABLES is
-mp3tab.bas, its DATA too, and RESTORE @TABLES the number of its first
-line; @VARIABLES sets every variable of mp3dec.bas to 0.
+The browser's first lines, which load the core, give way to START below.
+Each call of the core, USR(C + n, ...), becomes one of a procedure of
+player.bas. In player.bas, @TABLES is mp3tab.bas without its DATA, which
+goes to the end of the program, RESTORE @DATA goes to the first DATA of
+src/basic, and @VARIABLES sets every variable of mp3dec.bas to 0.
+
+The program is written as BASIC's LIST shows it with LISTO 7, and SAVE
+writes it: indented, with the numbers aligned and an empty line before
+each section. It has the numbers that RENUMBER gives. A comment outside
+every procedure starts a section, REM ##, whose number is a multiple of
+100. make pure-test checks this with BASIC itself.
 """
 
 import os
 import re
 import sys
-from typing import List
+from typing import Dict, List
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
 FIRST = 10000
@@ -84,6 +89,91 @@ def browser(compiled: List[str]) -> List[str]:
     return (START % (version, "\n".join(rows))).split("\n") + out
 
 
+def outside(line: str) -> str:
+    """The line with its strings blanked, and without a remark or DATA."""
+    line = re.sub(r'"[^"]*"', lambda m: " " * len(m[0]), line)
+    return re.split(r"\b(?:REM|DATA)\b", line)[0]
+
+
+def levels(line: str) -> "tuple[int, int]":
+    """How many levels of LIST's indent the line closes, before itself and
+    in all, as a number of 0 or more, and its change of the level."""
+    now = low = 0
+    parts = [p.strip() for p in outside(line).split(":")]
+    after_if = False
+    for n, part in enumerate(parts):
+        words = re.findall(r"[A-Z]+", part)
+        for w, word in enumerate(words):
+            if word == "IF" and w == 0:
+                if re.search(r"THEN$", part) and n == len(parts) - 1:
+                    now += 1
+                else:
+                    after_if = True
+            elif word in ("FOR", "DO"):
+                now += 1
+            elif word == "DEF" and (words[1].startswith("PROC") or "=" not in part):
+                now += 1
+            elif word in ("NEXT", "LOOP", "ENDIF") or word == "ENDPROC" and not after_if:
+                if not (word == "NEXT" and w and words[w - 1] == "RESUME"):
+                    now -= 1 + (part.count(",") if word == "NEXT" else 0)
+            low = min(low, now)
+        if n == 0 and part.startswith("="):
+            now -= 1
+            low = min(low, now)
+    if parts[0] == "ELSE":
+        low = min(low, -1)
+    return -low, now
+
+
+def sections(lines: List[str]) -> List[str]:
+    """The numbered lines with REM ## at the first line of each comment
+    that is not indented, so outside every procedure. A REM alone goes, but
+    for one inside such a comment."""
+    out: List[str] = []
+    remark = False
+    for line in lines:
+        number, text = line.split(" ", 1)
+        if text.strip() == "REM" and not remark:
+            continue
+        heading = text.startswith("REM")
+        if heading and not remark and out:
+            text = "REM ## " + re.sub(r"^-+ | -+$", "", text[4:])
+        remark = heading
+        out.append(f"{number} {text.strip()}")
+    return out
+
+
+def listing(lines: List[str]) -> str:
+    """The numbered lines renumbered, as RENUMBER does, and as LIST shows
+    them with LISTO 7."""
+    numbers: Dict[str, int] = {}
+    now = 0
+    for line in lines:
+        old, text = line.split(None, 1)
+        now += 10
+        if text.startswith("REM ## ") and now > 10:
+            now = (now + 99) // 100 * 100
+        numbers[old] = now
+    width = len(str(now))
+    out: List[str] = []
+    level = last = 0
+    for line in lines:
+        old, text = line.split(None, 1)
+        for m in reversed(list(re.finditer(r"\b(?:RESTORE|TRAP|RESUME|GOTO|GOSUB|THEN|ELSE) (\d+)", outside(text)))):
+            if m[1] not in numbers:
+                sys.exit(f"mkbasic.py: no line {m[1]}: {text}")
+            text = text[:m.start(1)] + str(numbers[m[1]]) + text[m.end(1):]
+        closed, change = levels(text)
+        if last and (numbers[old] > last + 10 or text.startswith("REM ## ")):
+            out.append("")
+        last = numbers[old]
+        if text.startswith("DEF ") and level:
+            sys.exit(f"mkbasic.py: LIST indents {text}: an ENDPROC before it is alone in an IF, or after one")
+        out.append(f"{last:{width}} " + " " * min(16, max(0, level - closed)) + text)
+        level = max(0, level + change)
+    return "\n".join(out) + "\n"
+
+
 def main() -> int:
     decoder, player = read("basic/mp3dec.bas"), read("basic/player.bas")
     compiled = [line.split()[1] for line in decoder if line.startswith("DEF ")] + ["PROCYWOUT"]
@@ -91,16 +181,17 @@ def main() -> int:
                      if not line.lstrip().startswith("REM"))
     names = sorted(set(re.findall(r"\b[A-Z][A-Z0-9]*%(?!\()", code)))
     body: List[str] = []
-    tables = 0
     for line in player + decoder:
         if line.strip() == "@TABLES":
-            tables = FIRST + 10 * len(body)
-            body += [" " + t for t in read("basic/mp3tab.bas")]
+            body += [" " + t for t in read("basic/mp3tab.bas") if t.startswith(("DIM", "FOR"))]
         elif line.strip() == "@VARIABLES":
             body += [" " + ": ".join(f"{v} = 0" for v in names[i:i + 12])
                      for i in range(0, len(names), 12)]
         else:
             body.append(line)
+    # the remark of the tables' file is for that file alone
+    body += [t for t in read("basic/mp3tab.bas")[1:] if t.startswith(("REM", "DATA"))]
+    data = FIRST + next(i for i, line in enumerate(body) if line.startswith("DATA"))
     lines = browser(compiled)
     if len(sys.argv) > 2:
         with open(sys.argv[2], encoding="ascii") as f:
@@ -109,10 +200,10 @@ def main() -> int:
                        key=lambda line: int(line.split()[0]))
     if int(lines[-1].split()[0]) >= FIRST:
         sys.exit("mkbasic.py: MP3.BAS reaches the numbers of src/basic")
-    lines += [f"{FIRST + 10 * i} {line}".replace("RESTORE @TABLES", f"RESTORE {tables}")
+    lines += [f"{FIRST + i} {line}".replace("RESTORE @DATA", f"RESTORE {data}")
               for i, line in enumerate(body)]
     with open(sys.argv[1], "w", encoding="ascii") as f:
-        f.write("\n".join(lines) + "\n")
+        f.write(listing(sections(lines)))
     return 0
 
 

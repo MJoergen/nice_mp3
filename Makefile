@@ -381,7 +381,8 @@ $(PURE_EMU):
 	@touch $@
 
 pure-test: $(foreach v,$(VECTORS),build/test/pure-$(v).ok) \
-           $(foreach t,$(PURE_TESTS),build/test/purebas-$(t).ok) build/test/pure-seek.ok
+           $(foreach t,$(PURE_TESTS),build/test/purebas-$(t).ok) build/test/pure-seek.ok \
+           build/test/pure-list.ok
 
 build/test/pure-%.ok: deps/vectors/%.bit build/pure-stream.bas build/frames tests/pure/stream.py $(PURE_ROM) $(PURE_EMU)
 	@mkdir -p $(@D)
@@ -401,6 +402,18 @@ build/test/pure-seek.ok: build/test/core.img build/decode build/pure-mp3.bas tes
 	@$(PYTHON) tests/core/check.py build/test/pure-seek.wav build/decode deps/vectors
 	@rm -f build/test/pure-seek.img build/test/pure-seek.wav
 	@echo "PASS pure: seek"
+	@touch $@
+
+# The text of MP3PURE.BAS is that of BASIC's LIST: loaded, renumbered, and
+# saved by BASIC, it is the same file.
+build/test/pure-list.ok: build/test/pure-card.img build/MP3PURE.BAS $(PURE_ROM) $(PURE_EMU)
+	@cp --sparse=always build/test/pure-card.img build/test/pure-list.img
+	@printf 'LOAD "MP3"\rRENUMBER\rSAVE "LIST"\rHALT\r' > build/test/pure-list.in
+	@$(PURE_EMU) -n 1500000000 --step-rate $(BOARD_RATE) -i build/test/pure-list.in --sd0 build/test/pure-list.img \
+	  $(PURE_ROM) > build/test/pure-list.out
+	@mtype -i build/test/pure-list.img ::NICE/LIST.BAS | diff -u build/MP3PURE.BAS - || { echo "FAIL pure: list"; exit 1; }
+	@rm -f build/test/pure-list.img
+	@echo "PASS pure: list"
 	@touch $@
 
 # The browser's tests, with the version of the title changed. The program

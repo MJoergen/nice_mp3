@@ -63,7 +63,7 @@ DEF PROCFIND
    IF (A2% AND 12) = 12 THEN VA% = 0
    IF SY% <> 0 THEN
     IF ((A1% XOR H1%) AND 0xFE) <> 0 THEN VA% = 0
-    IF ((A2% XOR H2%) AND 0x0C) <> 0 THEN VA% = 0
+    IF ((A2% XOR H2%) AND 0xC) <> 0 THEN VA% = 0
     IF (A2% AND 0xF0) = 0 THEN
      IF (H2% AND 0xF0) <> 0 THEN VA% = 0
     ELSE
@@ -136,7 +136,7 @@ DEF PROCFIND
     ENDIF
     IF BUF%(Y%) <> 255 THEN EXIT
     IF ((BUF%(Y% + 1) XOR A1%) AND 0xFE) <> 0 THEN EXIT
-    IF ((B2% XOR A2%) AND 0x0C) <> 0 THEN EXIT
+    IF ((B2% XOR A2%) AND 0xC) <> 0 THEN EXIT
     IF (B2% >> 4) = 15 THEN EXIT
     IF (B2% AND 0xF0) = 0 THEN
      IF (A2% AND 0xF0) <> 0 THEN EXIT
@@ -229,7 +229,7 @@ DEF PROCSIDE
    GRC%(J%) = 7: GRC%(J% + 1) = 255: GRC%(J% + 2) = 255
    GMX%(I%) = (V% >> 19) AND 1
    IF T% = 2 THEN
-    SI% = SI% AND 0x0F0F
+    SI% = SI% AND 0xF0F
     IF (V% AND 0x80000) = 0 THEN
      GRC%(J%) = 8: GSB%(I%) = 184 + SR% * 40: GNL%(I%) = 0: GNS%(I%) = 39
     ELSE

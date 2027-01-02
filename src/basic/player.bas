@@ -9,18 +9,16 @@ REM is in the player's FIFO. YW counts the samples given to it, YD% the
 REM times it ran dry, and YH is their rate. YY% is 1 after a failed read,
 REM with its message in YE$.
 DEF PROCYINIT
- RESTORE @TABLES
+ RESTORE @DATA
+ REM YO% is the table of a Xing header, and YM% the 16 volumes for GN%
+ DIM YO%(99), YM%(15)
+ FOR I% = 0 TO 15: READ YM%(I%): NEXT
  @TABLES
  DIM BUF%(8195), MAI%(5000), GRA%(1160), OVL%(575), SYN%(2111), PCM%(1151)
  DIM TMP%(575), CX%(17), ISC%(42), IST%(77)
  DIM GPL%(3), GBV%(3), GGG%(3), GSC%(3), GBT%(3), GMX%(3), GNL%(3), GNS%(3)
  DIM GPF%(3), GSS%(3), GCT%(3), GSI%(3), GSB%(3), GTS%(11), GRC%(11), GSG%(11)
  DIM BMM%(39), BSH%(39), BHB%(39), BUP%(39), MXB%(2), SIZ%(3)
- REM YO% is the table of a Xing header, and YM% the 16 volumes for GN%
- DIM YO%(99), YM%(15)
- FOR I% = 0 TO 15: READ YM%(I%): NEXT
- DATA 0, 548, 776, 1098, 1552, 2194, 3104, 4390
- DATA 6208, 8780, 12416, 17560, 24834, 35120, 49668, 65536
  YC = 0: YI% = 0: YG% = 0: YU% = 0: YX% = 0: YD% = 0: YY% = 0: YE$ = ""
  YW = 0: YH = 1: YS = 1: YK = 0: YZ = 0: YF = 0: YV = 0: YN = 0: YB = 0: YT% = 0
  YP = 0: YL = 0: YA = 1: YJ = 0
@@ -105,8 +103,8 @@ DEF PROCYMP3
  PROCFIND
  IF FS% = 0 THEN
   IF BUF%(0) = 255 AND BUF%(1) >= 0xF0 AND (BUF%(1) AND 6) > 2 THEN YC = -107
-  ENDPROC
  ENDIF
+ IF FS% = 0 THEN ENDPROC
  YH = HZ%: YS = 576 * NG%: YV = T + BP%
  REM the bytes of a frame, without the padding, for the seeks
  YK = FS% - ((A2% >> 1) AND 1)
@@ -238,3 +236,6 @@ DEF PROCYWOUT
  NEXT I%
  BP% = J%
 ENDPROC
+REM YM%: the volumes, 0 to 15, in steps of 3 dB
+DATA 0, 548, 776, 1098, 1552, 2194, 3104, 4390
+DATA 6208, 8780, 12416, 17560, 24834, 35120, 49668, 65536

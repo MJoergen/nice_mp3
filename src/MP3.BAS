@@ -22,7 +22,7 @@
 160 LOOP UNTIL QT
 170 PROCQUIT
 180 END
-190 REM
+190 REM the arrays, and the variables as each start sets them
 200 DEF PROCSETUP
 210   LOCAL I
 220   DIM L$(500), LZ(500), IX%(500), PL%(500), PO%(500), BR(1, 14), RT(2)
