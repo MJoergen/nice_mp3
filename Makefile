@@ -89,7 +89,7 @@ CORE_TOP   = 0x5C800
 ROM        = $(NICEMON)/build/rom_test.bin
 
 .PHONY: board-test board-install dist
-.PHONY: help all deps core test unit-test host-test ub-test nice-test core-test bas-test bench tables proto-test proto-bench clean distclean
+.PHONY: help all deps core test unit-test host-test ub-test nice-test core-test bas-test bench tables pure pure-test proto-test proto-bench clean distclean
 
 help:
 	@echo "nice_mp3: an MP3 player for the NICE platform"
@@ -106,7 +106,9 @@ help:
 	@echo "                   the monitor's ROM in niceemu, and MP3.BAS there, by its keys"
 	@echo "                   (make -j runs the tests side by side)"
 	@echo "  make bench FILE=x.mp3   decode a file on niceemu and count the instructions"
-	@echo "  make proto-test  the decoder in BASIC (proto/README.md) against the C decoder"
+	@echo "  make pure        build/MP3PURE.BAS, the player in BASIC alone, for NiceMonMEGA65 $(PURE_TAG)"
+	@echo "  make pure-test   its samples against the C decoder's, its seeks, and its keys"
+	@echo "  make proto-test  its decoder under the prototype of COMPILE (proto/README.md)"
 	@echo "  make proto-bench PROTO_FILE=x.mp3   its cycles, by procedure (a file of 44.1 kHz)"
 	@echo "  make tables      write src/decoder/mp3tab.h again (tools/mktables.py)"
 	@echo "  make dist        build/dist/nice_mp3-$(VERSION).tar.gz: MP3.BAS, MP3CORE.BIN, and the docs"
@@ -310,7 +312,7 @@ build/test/core-mp3.ok: build/test/core.img build/decode $(ROM) $(NICEEMU) tests
 # MP3.CFG it wrote.
 # real and BAS_RATE_real: at the speed of the board, where MP3 files play
 # with no underrun.
-BAS_TESTS = jazz blue allblues long back bonus scroll mp3 real play next keys help quit
+BAS_TESTS = jazz blue allblues long back bonus scroll mp3 real play next away keys help quit
 BAS_STEPS = 2000000000
 BAS_RATE_real = $(BOARD_RATE)
 
@@ -334,22 +336,111 @@ build/test/bas-%.ok: tests/bas/%.keys tests/bas/%.expected tests/bas/keys.py tes
 	@echo "PASS bas $*"
 	@touch $@
 
+# ---- The player in BASIC alone ----
+
+# MP3PURE.BAS, one program with the browser, the player, and the decoder
+# (tools/mkbasic.py), and the programs of its tests, tests/pure/*.bas. It
+# needs NiceMonMEGA65 V4.2 and its nice_cpu, which are not the pins above,
+# so make test leaves pure-test out. PURE_NICEMON is a checkout of it.
+PURE_TAG     = V4.2
+PURE_NICEMON ?= deps/NiceMonMEGA65-$(PURE_TAG)
+PURE_ROM     = $(PURE_NICEMON)/build/rom_test.bin
+PURE_EMU     = deps/niceemu-$(PURE_TAG)-x86_64-linux/niceemu
+PURE_TGZ     = niceemu-$(PURE_TAG)-x86_64-linux.tar.gz
+PURE_SHA256  = 2da930aa98b59f9a2953547beb886dc35d0f198a515feec84502bf32ea60fd46
+PURE_SRC     = tools/mkbasic.py src/MP3.BAS $(wildcard src/basic/*.bas)
+# The browser's tests, but for mp3, whose underruns are the core's at 1 MIPS.
+PURE_TESTS   = jazz blue allblues long back bonus scroll play next away keys help quit real
+
+pure: build/MP3PURE.BAS
+
+src/basic/mp3tab.bas: tools/mkbastab.py $(DEC) $(DECH)
+	$(PYTHON) tools/mkbastab.py > $@.tmp && mv $@.tmp $@
+
+build/MP3PURE.BAS: $(PURE_SRC)
+	@mkdir -p $(@D)
+	$(PYTHON) tools/mkbasic.py $@
+
+build/pure-%.bas: tests/pure/%.bas $(PURE_SRC)
+	@mkdir -p $(@D)
+	@$(PYTHON) tools/mkbasic.py $@ $<
+
+deps/NiceMonMEGA65-$(PURE_TAG):
+	git clone --quiet --depth 1 --branch $(PURE_TAG) --recurse-submodules --shallow-submodules \
+	  -c advice.detachedHead=false https://github.com/MJoergen/NiceMonMEGA65 $@
+
+$(PURE_ROM): | $(PURE_NICEMON)
+	$(MAKE) -s -C $(PURE_NICEMON) build/rom_test.bin
+
+$(PURE_EMU):
+	@mkdir -p deps
+	curl -sSfL -o deps/$(PURE_TGZ) https://github.com/MJoergen/nice_cpu/releases/download/$(PURE_TAG)/$(PURE_TGZ)
+	echo "$(PURE_SHA256)  deps/$(PURE_TGZ)" | sha256sum -c --quiet
+	tar xzf deps/$(PURE_TGZ) -C deps
+	rm deps/$(PURE_TGZ)
+	@touch $@
+
+pure-test: $(foreach v,$(VECTORS),build/test/pure-$(v).ok) \
+           $(foreach t,$(PURE_TESTS),build/test/purebas-$(t).ok) build/test/pure-seek.ok
+
+build/test/pure-%.ok: deps/vectors/%.bit build/pure-stream.bas build/frames tests/pure/stream.py $(PURE_ROM) $(PURE_EMU)
+	@mkdir -p $(@D)
+	@$(PYTHON) tests/pure/stream.py $(PURE_EMU) $(PURE_ROM) build/frames build/pure-stream.bas $<
+	@touch $@
+
+# The core's test of MP3 files, mp3.bas, with the calls of player.bas: the
+# seeks, a volume, and the errors, with the same screen and samples.
+build/test/pure-seek.ok: build/test/core.img build/decode build/pure-mp3.bas tests/core/mp3.expected $(PURE_ROM) $(PURE_EMU)
+	@cp --sparse=always build/test/core.img build/test/pure-seek.img
+	@mcopy -o -i build/test/pure-seek.img build/pure-mp3.bas ::NICE/T.BAS
+	@printf 'RUN "T"\rHALT\r' > build/test/pure-seek.in
+	@$(PURE_EMU) -n $(MP3_STEPS) --step-rate $(BOARD_RATE) -i build/test/pure-seek.in --sd0 build/test/pure-seek.img \
+	  --pcm-wav build/test/pure-seek.wav $(PURE_ROM) 2> build/test/pure-seek.err | tr -d '\r' | \
+	  sed -n '/^HE.MP3/,/^READY/p' > build/test/pure-seek.out
+	@sed -n '/^HE.MP3/,$$p' tests/core/mp3.expected | diff -u - build/test/pure-seek.out || { echo "FAIL pure: seek"; exit 1; }
+	@$(PYTHON) tests/core/check.py build/test/pure-seek.wav build/decode deps/vectors
+	@rm -f build/test/pure-seek.img build/test/pure-seek.wav
+	@echo "PASS pure: seek"
+	@touch $@
+
+# The browser's tests, with the version of the title changed. The program
+# takes some 200 million instructions to load and compile, so the keys come
+# later, and the halts at the end of the input are for a halt key that
+# BASIC dropped. tests/pure/NAME.expected is there where the screen differs.
+build/test/pure-card.img: tests/bas/card.py build/MP3CORE.BIN build/MP3PURE.BAS
+	@mkdir -p $(@D)
+	@$(PYTHON) tests/bas/card.py $@ build/MP3CORE.BIN build/MP3PURE.BAS
+
+build/test/purebas-%.ok: tests/bas/%.keys tests/bas/%.expected $(wildcard tests/pure/*.expected) tests/bas/keys.py \
+                         tests/bas/check.py tests/bas/quit.cfg build/test/pure-card.img $(PURE_ROM) $(PURE_EMU)
+	@$(PYTHON) tests/bas/keys.py $< build/test/purebas-$*.in $(if $(BAS_RATE_$*),600,25000)
+	@head -c 400 /dev/zero | tr '\0' '\030' >> build/test/purebas-$*.in
+	@cp --sparse=always build/test/pure-card.img build/test/purebas-$*.img
+	@$(PURE_EMU) -s -n $(if $(BAS_RATE_$*),2500000000,600000000) --step-rate $(or $(BAS_RATE_$*),1000000) -i build/test/purebas-$*.in --sd0 build/test/purebas-$*.img \
+	  --pcm-wav build/test/purebas-$*.wav $(PURE_ROM) 2> build/test/purebas-$*.err | sed -n '/^Screen:$$/,$$s/^|//p' > build/test/purebas-$*.out
+	@if [ -f tests/pure/$*.expected ]; then cat tests/pure/$*.expected; else \
+	  sed 's/^\( nice_mp3 V[0-9.]*\)         /\1 in BASIC/' tests/bas/$*.expected; fi | \
+	  diff -u - build/test/purebas-$*.out || { echo "FAIL pure: $*"; exit 1; }
+	@if [ $* = play ]; then $(PYTHON) tests/bas/check.py build/test/purebas-play.wav || exit 1; fi
+	@if [ $* = quit ]; then mtype -i build/test/purebas-quit.img ::NICE/MP3.CFG | tr -d '\r' | \
+	  diff -u tests/bas/quit.cfg - || { echo "FAIL pure quit: MP3.CFG"; exit 1; }; fi
+	@rm -f build/test/purebas-$*.img build/test/purebas-$*.wav
+	@echo "PASS pure: $*"
+	@touch $@
+
 # ---- The measurements ----
 
-# The decoder in BASIC, for the COMPILE that proto/README.md proposes: the
+# The decoder in BASIC under the prototype of COMPILE, proto/README.md: the
 # prototype of that compiler makes a program of it, which plays each
 # stream at the board's rate, and must play the C decoder's samples.
-PROTO      = proto/bascomp.py proto/mp3tab.bas proto/mp3dec.bas
+PROTO_BAS  = src/basic/mp3tab.bas proto/main.bas src/basic/mp3dec.bas
 PROTO_FILE ?= deps/vectors/l3-sin1k0db.bit
 
 proto-test: $(foreach v,$(VECTORS),build/test/proto-$(v).ok)
 
-proto/mp3tab.bas: proto/mktab.py $(DEC) $(DECH)
-	$(PYTHON) proto/mktab.py > $@.tmp && mv $@.tmp $@
-
-build/proto.bin: $(PROTO) Makefile | $(NICE_CPU)
+build/proto.bin: proto/bascomp.py $(PROTO_BAS) Makefile | $(NICE_CPU)
 	@mkdir -p $(@D)
-	$(PYTHON) proto/bascomp.py $(PROTO_FLAGS) proto/mp3tab.bas proto/mp3dec.bas --map build/proto.map -o build/proto.nasm
+	$(PYTHON) proto/bascomp.py $(PROTO_FLAGS) $(PROTO_BAS) --map build/proto.map -o build/proto.nasm
 	$(PYTHON) $(NICE_CPU)/assembler/niceasm.py --symbols build/proto.sym -o $@ build/proto.nasm
 
 build/frames: proto/frames.c $(DEC) $(DECH) Makefile

@@ -25,7 +25,7 @@
 190 REM
 200 DEF PROCSETUP
 210   LOCAL I
-220   DIM L$(500), LZ(500), IX%(500), PL$(500), PO%(500), BR(1, 14), RT(2)
+220   DIM L$(500), LZ(500), IX%(500), PL%(500), PO%(500), BR(1, 14), RT(2)
 230   FOR I = 1 TO 14: READ BR(0, I): NEXT: FOR I = 1 TO 14: READ BR(1, I): NEXT
 240   FOR I = 0 TO 2: READ RT(I): NEXT
 250   H1$ = "": H2$ = "": FB$ = ""
@@ -36,7 +36,7 @@
 284   PN = 0: PQ = 0: TK = 0: NL = 0: NI = 0: NF = 0: LC = 0: LT = 0: TA = 0: TT = 0
 286   GL = -1: GX = 0: GK = 0: QL = -1: QX = 0: QE = 0: QK = 0: CF$ = "": PF$ = ""
 288   GT$ = "": GA$ = "": GF$ = "": GLT$ = "": QT$ = "": QA$ = "": QF$ = "": QLT$ = ""
-289   AR$ = "": AL$ = "": YR$ = "": A$ = ""
+289   AR$ = "": AL$ = "": YR$ = "": A$ = "": GN$ = ""
 290   REM the user's colors, the monitor's word at 0xFFFFF002, for the end
 300   OC = PEEK(0xFFFFF002): CURSOR OFF
 310 ENDPROC
@@ -71,7 +71,7 @@
 630   PROCREAD
 640   IF FE AND CF$ <> "MUSIC" THEN CF$ = "MUSIC": FE = 0: PROCREAD
 650   IF FE THEN CF$ = "": FE = 0: PROCREAD
-660   EM$ = "": PROCSEL("")
+660   PROCSEL(""): IF LM >= 0 THEN EM$ = ""
 670 ENDPROC
 680 REM
 1000 REM a key: the codes of FNKEY
@@ -184,14 +184,16 @@
 2240 REM folders, then the files, each sorted. FE when the folder fails
 2250 DEF PROCREAD
 2260   LOCAL N$, I
+2265   LM = 0: FOR I = 0 TO 500: L$(I) = "": NEXT: LM = FRE(0) - 5000
 2270   NL = 0: NI = 0: NF = 0: IF CF$ <> "" THEN L$(0) = "../": LZ(0) = 0: NL = 1
 2275   FE = 0: N$ = ""
 2280   IF LEN(CF$) > 80 THEN FE = 23: EM$ = "BASIC lists paths of 80 characters" ELSE N$ = DIR$(CF$)
 2290   DO WHILE N$ <> "" AND FE = 0
-2300     IF ASC(N$) <> 46 AND NL <= 500 THEN L$(NL) = N$: LZ(NL) = LOF(0): NL = NL + 1
+2300     IF ASC(N$) <> 46 THEN IF NL > 500 OR LM < LEN(N$) + 2 THEN LM = -1 ELSE L$(NL) = N$: LZ(NL) = LOF(0): NL = NL + 1: LM = LM - LEN(N$) - 2
 2310     IF PS = 1 AND TI - LP > 20000 THEN PROCPUMP
 2320     N$ = DIR$
 2330   LOOP
+2335   IF LM < 0 AND FE = 0 THEN EM$ = "Only the first " + STR$(NL) + " names: no memory for more"
 2340   IF NL = 0 THEN ENDPROC
 2350   FOR I = 0 TO NL - 1: IF RIGHT$(L$(I), 1) = "/" THEN IX%(NI) = I: NI = NI + 1
 2360   NEXT: NF = NI
@@ -249,7 +251,8 @@
 3180 ENDPROC
 3190 DEF PROCROWS
 3200   LOCAL R
-3210   FOR R = 0 TO LN - 1: PROCROW(R): NEXT
+3210   FOR R = 0 TO LN - 1: PROCROW(R): IF PS = 1 AND TI - LP > 20000 THEN PROCPUMP
+3215   NEXT
 3220 ENDPROC
 3230 REM row R of the list: the mark, the name, and the size
 3240 DEF PROCROW(R)
@@ -259,7 +262,7 @@
 3280   N$ = L$(IX%(I)): M$ = " ": FOREGROUND 15
 3290   IF RIGHT$(N$, 1) = "/" THEN S$ = "<DIR>": FOREGROUND 14 ELSE S$ = FNSIZE$(LZ(IX%(I))): IF FNKIND(N$) = 0 THEN FOREGROUND 11
 3300   IF N$ = "../" THEN N$ = ".."
-3310   IF PS THEN IF CF$ = PF$ AND N$ = PL$(TK) THEN M$ = "*"
+3310   IF PS THEN IF CF$ = PF$ AND N$ = GN$ THEN M$ = "*"
 3320   IF I = LC THEN BACKGROUND 6: IF M$ = " " THEN M$ = ">"
 3330   IF LEN(N$) > 66 THEN N$ = LEFT$(N$, 63) + "..."
 3340   PRINT " "; M$; " "; N$; SPC(66 - LEN(N$)); SPC(10 - LEN(S$)); S$;
@@ -333,19 +336,20 @@
 4005 DATA "", "  > marks the cursor, and * the track that plays"
 4010 DATA "", "Any key goes back to the list.", "", "", ""
 4020 REM
-4100 REM playing: the files of the folder that can play, in PL$, from row LC
+4100 REM playing: the files of the folder that can play, from row LC. PL% has
+4102 REM their places in L$, as names take much memory, and FNTRACK$ the name
 4110 DEF PROCPLAYHERE
 4120   LOCAL I, J, K, N$
 4130   PN = 0
 4140   FOR I = NF TO NI - 1
 4150     N$ = L$(IX%(I)): K = FNKIND(N$): IF K AND I = LC THEN J = PN
-4160     IF K THEN PL$(PN) = N$: PO%(PN) = PN: PN = PN + 1
+4160     IF K THEN PL%(PN) = IX%(I): PO%(PN) = PN: PN = PN + 1
 4170   NEXT
 4180   PF$ = CF$
 4190   IF SH THEN PROCSHUF(J): PQ = 0 ELSE PQ = J
 4200   PROCSTART
 4210 ENDPROC
-4220 REM the order of PL$ shuffled, with the track J first
+4220 REM the order of PL% shuffled, with the track J first
 4230 DEF PROCSHUF(J)
 4240   LOCAL I, K, X
 4250   FOR I = PN - 1 TO 1 STEP -1: K = INT(RND(1) * (I + 1)): X = PO%(I): PO%(I) = PO%(K): PO%(K) = X: NEXT
@@ -356,15 +360,28 @@
 4300 DEF PROCSTART
 4310   LOCAL I, R, P$
 4320   R = USR(C + 6): PS = 0: PE = 0
-4330   TK = PO%(PQ): P$ = FNJOIN$(PF$, PL$(TK))
-4340   PROCINFO(P$, PL$(TK))
+4330   TK = PO%(PQ): GN$ = FNTRACK$(PL%(TK)): P$ = FNJOIN$(PF$, GN$)
+4340   PROCINFO(P$, GN$)
 4350   GT$ = QT$: GA$ = QA$: GF$ = QF$: GL = QL: GX = QX: GLT$ = QLT$: GK = QK
 4360   FOR I = 1 TO LEN(P$): POKE CP + I - 1, ASC(MID$(P$, I, 1)): NEXT: POKE CP + LEN(P$), 0
 4370   R = USR(C + 1, CP)
 4380   IF R < 0 THEN EM$ = FNERR$(R) ELSE PS = 1: T = 0: TS = -1: LP = TI
 4390   PROCROWS: PROCPANEL
 4400 ENDPROC
-4410 DEF PROCSTOP
+4401 REM the name at the place J of the folder PF$: in L$, or else, when the
+4402 REM list shows another folder, found as PROCREAD finds it. The DCLOSE
+4403 REM gives the listing's handle back
+4404 DEF FNTRACK$(J)
+4405   LOCAL N$, I
+4406   IF PF$ = CF$ THEN = L$(J)
+4407   I = -(PF$ <> ""): FE = 0: N$ = DIR$(PF$)
+4408   DO WHILE N$ <> "" AND FE = 0
+4409     IF ASC(N$) <> 46 THEN IF I = J THEN EXIT ELSE I = I + 1
+4410     N$ = DIR$
+4411   LOOP
+4412   DCLOSE
+4413 = N$
+4414 DEF PROCSTOP
 4420   LOCAL R
 4430   R = USR(C + 6): PS = 0: PE = 0: TS = T
 4440   PROCROWS: PROCCUR

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes the console input of a test of MP3.BAS from its key script.
 
-Usage: keys.py SCRIPT OUT
+Usage: keys.py SCRIPT OUT [START]
 
 niceemu gives the program every byte of its input at once. BASIC takes
 one byte into its 31 keys typed ahead every 64 statements, and drops
@@ -19,7 +19,8 @@ remark to the end of the line:
                                       TEST mode, so the screen is shown
   any other word                      its characters, one key each
 
-The input starts with RUN "MP3" and padding for the start.
+The input starts with RUN "MP3" and START bytes of padding for the
+start, 600 without it.
 """
 
 import sys
@@ -33,7 +34,7 @@ FILL = b"\x01"
 
 
 def main() -> int:
-    out = b'RUN "MP3"\r' + FILL * START
+    out = b'RUN "MP3"\r' + FILL * (int(sys.argv[3]) if len(sys.argv) > 3 else START)
     with open(sys.argv[1]) as f:
         for line in f:
             for word in line.split("#")[0].split():

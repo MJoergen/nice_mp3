@@ -1,88 +1,17 @@
-REM mp3dec.bas: a decoder of MPEG Layer III in BASIC, for the COMPILE
-REM that README.md proposes. It is src/decoder/mp3dec.c, stage by stage,
-REM with the same arithmetic, so its samples are the same to the bit.
-REM bascomp.py compiles it with mp3tab.bas, which goes first.
+REM mp3dec.bas: a decoder of MPEG Layer III in BASIC. It is
+REM src/decoder/mp3dec.c, stage by stage, with the same arithmetic, so
+REM its samples are the same to the bit. tools/mkbasic.py makes a program
+REM of it, with the line numbers.
 REM
-REM MULH(A%, B%) is the high word of the product, and SAR(A%, N%) shifts
-REM right with the sign. GET#1, A%(I%), N% reads up to N% bytes, one in
-REM each element from A%(I%) on, and sets N% to the bytes read.
+REM Each procedure is compiled, and so has whole numbers alone, the
+REM arrays at their places, and no call of another one. player.bas calls
+REM them. MULH(A%, B%) is the high word of the product, and SAR(A%, N%)
+REM shifts right with the sign.
 REM
 REM The file is in BUF%, from BP% to BN%. MAI% has the main data of the
 REM frames, GRA% the lines of a granule and then its subbands, 576 for a
 REM channel, OVL% the overlap, SYN% the rows of the synthesis, and PCM%
 REM the samples, 576 for a channel.
-DIM BUF%(8195), MAI%(5000), GRA%(1160), OVL%(575), SYN%(2111), PCM%(1151)
-DIM TMP%(575), COS%(17), ISC%(42), IST%(77)
-DIM GPL%(3), GBV%(3), GGG%(3), GSC%(3), GBT%(3), GMX%(3), GNL%(3), GNS%(3)
-DIM GPF%(3), GSS%(3), GCT%(3), GSI%(3), GSB%(3), GTS%(11), GRC%(11), GSG%(11)
-DIM BMM%(39), BSH%(39), BHB%(39), BUP%(39), MXB%(2), SIZ%(3)
-REM ---- The frames ----
-BP% = 0: BN% = 0: FE% = 0: SY% = 0: FF% = 0: H0% = 0: RS% = 0: NF% = 0: PF% = 0
-POKE 0xFFFFFF0C, 0x80000000
-N% = 8192: GET#1, BUF%(0), N%
-BN% = N%
-PROCTAG
-DO
- PROCFILL
- IF FE% = 0 THEN
-  N% = 8192 - BN%
-  GET#1, BUF%(BN%), N%
-  BN% = BN% + N%
-  IF N% = 0 THEN FE% = 1
- ENDIF
- PROCFIND
- IF FS% = 0 THEN EXIT
- IF RS% <> 0 THEN PROCRESET
- PROCSIDE
- IF ER% = 0 THEN PROCMAIN ELSE SY% = 0: OK% = 0
- IF OK% <> 0 THEN
-  FOR GR% = 0 TO NG% - 1
-   PROCZERO
-   FOR CH% = 0 TO NC% - 1
-    GI% = GR% * NC% + CH%
-    PROCSCALE
-    PROCHUFF
-    IF UP% <> 0 THEN PROCUP
-   NEXT CH%
-   IF IS% <> 0 THEN
-    GI% = GR% * NC%
-    PROCINTENS
-   ELSE
-    IF MS% <> 0 THEN PROCMIDSIDE
-   ENDIF
-   FOR CH% = 0 TO NC% - 1
-    GI% = GR% * NC% + CH%
-    NB% = 0
-    IF GMX%(GI%) <> 0 THEN NB% = 2
-    IF SR% = 2 THEN NB% = NB% << 1
-    AB% = 31
-    IF GNS%(GI%) <> 0 THEN AB% = NB% - 1: PROCREORDER
-    IF AB% > 0 THEN PROCALIAS
-    IF NB% > 0 THEN BS% = 0: BE% = NB% - 1: ZW% = 0: PROCLONG
-    BS% = NB%: BE% = 31: ZW% = 0
-    IF GBT%(GI%) = 3 THEN ZW% = 18
-    IF GBT%(GI%) = 2 THEN PROCSHORT ELSE PROCLONG
-    PROCSIGN
-    PROCDCT
-    PROCWINDOW
-   NEXT CH%
-   PROCROWS
-   PROCOUT
-  NEXT GR%
-  REM The player starts with two frames in its FIFO, or at the end
-  PF% = PF% + 1
-  IF PF% = 2 THEN POKE 0xFFFFFF0B, HZ%
- ENDIF
- IF ER% = 0 THEN PROCSAVE
- NF% = NF% + 1
- BP% = BP% + FS%
-LOOP
-REM The samples that the player still has, and UN%, whether it ran dry
-UN% = PEEK(0xFFFFFF0C) AND 0x8000
-IF PF% < 2 THEN POKE 0xFFFFFF0B, HZ%
-DO WHILE (PEEK(0xFFFFFF0C) AND 0x1FFF) > 0
-LOOP
-END
 REM An ID3v2 tag at the start: skipped, with the reads that it needs
 DEF PROCTAG
  IF BN% >= 10 THEN
@@ -245,11 +174,11 @@ DEF PROCRESET
  FOR I% = 0 TO 2111: SYN%(I%) = 0: NEXT I%
  MR% = 0
 ENDPROC
-REM The side information. ER% is 1 when it is bad. MB% is where the main
+REM The side information. EQ% is 1 when it is bad. MB% is where the main
 REM data begins, in bytes before the frame, and MF% the frame's first byte
 REM of it.
 DEF PROCSIDE
- ER% = 0: P% = (BP% + 4) << 3
+ EQ% = 0: P% = (BP% + 4) << 3
  FOR I% = 0 TO 77: IST%(I%) = 0: NEXT I%
  IF (A1% AND 1) = 0 THEN P% = P% + 16
  G% = NC%
@@ -279,7 +208,7 @@ DEF PROCSIDE
   V% = (V% << (P% AND 7)) >> 11: P% = P% + 21
   GPL%(I%) = V% >> 9: S% = S% + (V% >> 9)
   GBV%(I%) = V% AND 511
-  IF (V% AND 511) > 288 THEN ER% = 1
+  IF (V% AND 511) > 288 THEN EQ% = 1
   L% = 17
   IF M1% <> 0 THEN L% = 12
   W% = P% >> 3
@@ -295,7 +224,7 @@ DEF PROCSIDE
   GSB%(I%) = SR% * 23: GNL%(I%) = 22: GNS%(I%) = 0: GMX%(I%) = 0
   IF V% >= 0x400000 THEN
    T% = (V% >> 20) AND 3
-   IF T% = 0 THEN ER% = 1
+   IF T% = 0 THEN EQ% = 1
    GBT%(I%) = T%
    GRC%(J%) = 7: GRC%(J% + 1) = 255: GRC%(J% + 2) = 255
    GMX%(I%) = (V% >> 19) AND 1
@@ -331,7 +260,7 @@ DEF PROCSIDE
   GSI%(I%) = (SI% >> 12) AND 15
   SI% = SI% << 4
  NEXT I%
- IF S% + P% > ((BP% + FS% + MB%) << 3) THEN ER% = 1
+ IF S% + P% > ((BP% + FS% + MB%) << 3) THEN EQ% = 1
  MF% = P% >> 3
 ENDPROC
 REM The frame's main data goes after the MR% bytes that are left in MAI%,
@@ -724,103 +653,103 @@ DEF PROCALIAS
  Z% = CH% * 576 + 18
  FOR X% = Z% TO Z% + AB% * 18 - 18 STEP 18
   U% = GRA%(X%): D% = GRA%(X% - 1)
-  GRA%(X%) = (MULH(U%, 0x6dc2540d) - MULH(D%, 0x41daff40)) << 1
-  GRA%(X% - 1) = (MULH(U%, 0x41daff40) + MULH(D%, 0x6dc2540d)) << 1
+  GRA%(X%) = (MULH(U%, 0x6DC2540D) - MULH(D%, 0x41DAFF40)) << 1
+  GRA%(X% - 1) = (MULH(U%, 0x41DAFF40) + MULH(D%, 0x6DC2540D)) << 1
   U% = GRA%(X% + 1): D% = GRA%(X% - 2)
-  GRA%(X% + 1) = (MULH(U%, 0x70dcebff) - MULH(D%, 0x3c61b694)) << 1
-  GRA%(X% - 2) = (MULH(U%, 0x3c61b694) + MULH(D%, 0x70dcebff)) << 1
+  GRA%(X% + 1) = (MULH(U%, 0x70DCEBFF) - MULH(D%, 0x3C61B694)) << 1
+  GRA%(X% - 2) = (MULH(U%, 0x3C61B694) + MULH(D%, 0x70DCEBFF)) << 1
   U% = GRA%(X% + 2): D% = GRA%(X% - 3)
-  GRA%(X% + 2) = (MULH(U%, 0x798d6e7e) - MULH(D%, 0x281cc096)) << 1
-  GRA%(X% - 3) = (MULH(U%, 0x281cc096) + MULH(D%, 0x798d6e7e)) << 1
+  GRA%(X% + 2) = (MULH(U%, 0x798D6E7E) - MULH(D%, 0x281CC096)) << 1
+  GRA%(X% - 3) = (MULH(U%, 0x281CC096) + MULH(D%, 0x798D6E7E)) << 1
   U% = GRA%(X% + 3): D% = GRA%(X% - 4)
-  GRA%(X% + 3) = (MULH(U%, 0x7ddd40a3) - MULH(D%, 0x1748ee86)) << 1
-  GRA%(X% - 4) = (MULH(U%, 0x1748ee86) + MULH(D%, 0x7ddd40a3)) << 1
+  GRA%(X% + 3) = (MULH(U%, 0x7DDD40A3) - MULH(D%, 0x1748EE86)) << 1
+  GRA%(X% - 4) = (MULH(U%, 0x1748EE86) + MULH(D%, 0x7DDD40A3)) << 1
   U% = GRA%(X% + 4): D% = GRA%(X% - 5)
-  GRA%(X% + 4) = (MULH(U%, 0x7f6d20c0) - MULH(D%, 0xc1b01cf)) << 1
-  GRA%(X% - 5) = (MULH(U%, 0xc1b01cf) + MULH(D%, 0x7f6d20c0)) << 1
+  GRA%(X% + 4) = (MULH(U%, 0x7F6D20C0) - MULH(D%, 0xC1B01CF)) << 1
+  GRA%(X% - 5) = (MULH(U%, 0xC1B01CF) + MULH(D%, 0x7F6D20C0)) << 1
   U% = GRA%(X% + 5): D% = GRA%(X% - 6)
-  GRA%(X% + 5) = (MULH(U%, 0x7fe47e44) - MULH(D%, 0x53e5c31)) << 1
-  GRA%(X% - 6) = (MULH(U%, 0x53e5c31) + MULH(D%, 0x7fe47e44)) << 1
+  GRA%(X% + 5) = (MULH(U%, 0x7FE47E44) - MULH(D%, 0x53E5C31)) << 1
+  GRA%(X% - 6) = (MULH(U%, 0x53E5C31) + MULH(D%, 0x7FE47E44)) << 1
   U% = GRA%(X% + 6): D% = GRA%(X% - 7)
-  GRA%(X% + 6) = (MULH(U%, 0x7ffcb26e) - MULH(D%, 0x1d14227)) << 1
-  GRA%(X% - 7) = (MULH(U%, 0x1d14227) + MULH(D%, 0x7ffcb26e)) << 1
+  GRA%(X% + 6) = (MULH(U%, 0x7FFCB26E) - MULH(D%, 0x1D14227)) << 1
+  GRA%(X% - 7) = (MULH(U%, 0x1D14227) + MULH(D%, 0x7FFCB26E)) << 1
   U% = GRA%(X% + 7): D% = GRA%(X% - 8)
-  GRA%(X% + 7) = (MULH(U%, 0x7fffc69f) - MULH(D%, 0x793d99)) << 1
-  GRA%(X% - 8) = (MULH(U%, 0x793d99) + MULH(D%, 0x7fffc69f)) << 1
+  GRA%(X% + 7) = (MULH(U%, 0x7FFFC69F) - MULH(D%, 0x793D99)) << 1
+  GRA%(X% - 8) = (MULH(U%, 0x793D99) + MULH(D%, 0x7FFFC69F)) << 1
  NEXT X%
 ENDPROC
 REM The subbands BS% to BE% of long blocks, with the window at ZW% of MDW%.
-REM COS% has the sums, and then the differences from 9 on.
+REM CX% has the sums, and then the differences from 9 on.
 DEF PROCLONG
  X% = CH% * 576 + BS% * 18: Y% = CH% * 288 + BS% * 9: Z% = ZW%
  FOR I% = BS% TO BE%
-  COS%(0) = 0 - GRA%(X%): COS%(9) = GRA%(X% + 17)
-  A% = GRA%(X% + 1): B% = GRA%(X% + 2): COS%(17) = A% - B%: COS%(1) = A% + B%
-  A% = GRA%(X% + 3): B% = GRA%(X% + 4): COS%(16) = B% - A%: COS%(2) = 0 - (A% + B%)
-  A% = GRA%(X% + 5): B% = GRA%(X% + 6): COS%(15) = A% - B%: COS%(3) = A% + B%
-  A% = GRA%(X% + 7): B% = GRA%(X% + 8): COS%(14) = B% - A%: COS%(4) = 0 - (A% + B%)
-  A% = GRA%(X% + 9): B% = GRA%(X% + 10): COS%(13) = A% - B%: COS%(5) = A% + B%
-  A% = GRA%(X% + 11): B% = GRA%(X% + 12): COS%(12) = B% - A%: COS%(6) = 0 - (A% + B%)
-  A% = GRA%(X% + 13): B% = GRA%(X% + 14): COS%(11) = A% - B%: COS%(7) = A% + B%
-  A% = GRA%(X% + 15): B% = GRA%(X% + 16): COS%(10) = B% - A%: COS%(8) = 0 - (A% + B%)
+  CX%(0) = 0 - GRA%(X%): CX%(9) = GRA%(X% + 17)
+  A% = GRA%(X% + 1): B% = GRA%(X% + 2): CX%(17) = A% - B%: CX%(1) = A% + B%
+  A% = GRA%(X% + 3): B% = GRA%(X% + 4): CX%(16) = B% - A%: CX%(2) = 0 - (A% + B%)
+  A% = GRA%(X% + 5): B% = GRA%(X% + 6): CX%(15) = A% - B%: CX%(3) = A% + B%
+  A% = GRA%(X% + 7): B% = GRA%(X% + 8): CX%(14) = B% - A%: CX%(4) = 0 - (A% + B%)
+  A% = GRA%(X% + 9): B% = GRA%(X% + 10): CX%(13) = A% - B%: CX%(5) = A% + B%
+  A% = GRA%(X% + 11): B% = GRA%(X% + 12): CX%(12) = B% - A%: CX%(6) = 0 - (A% + B%)
+  A% = GRA%(X% + 13): B% = GRA%(X% + 14): CX%(11) = A% - B%: CX%(7) = A% + B%
+  A% = GRA%(X% + 15): B% = GRA%(X% + 16): CX%(10) = B% - A%: CX%(8) = 0 - (A% + B%)
   FOR J% = 0 TO 9 STEP 9
-   S0% = COS%(J%): S2% = COS%(J% + 2): S4% = COS%(J% + 4): S6% = COS%(J% + 6): S8% = COS%(J% + 8)
+   S0% = CX%(J%): S2% = CX%(J% + 2): S4% = CX%(J% + 4): S6% = CX%(J% + 6): S8% = CX%(J% + 8)
    T0% = S0% + SAR(S6%, 1): S0% = S0% - S6%
-   T4% = (MULH(S4% + S2%, 0x7847d908) << 1): T2% = (MULH(S8% + S2%, 0x620dbe85) << 1)
-   S6% = (MULH(S4% - S8%, 0x163a1a83) << 1): S4% = S4% + (S8% - S2%)
-   S2% = S0% - SAR(S4%, 1): COS%(J% + 4) = S4% + S0%
+   T4% = (MULH(S4% + S2%, 0x7847D908) << 1): T2% = (MULH(S8% + S2%, 0x620DBE85) << 1)
+   S6% = (MULH(S4% - S8%, 0x163A1A83) << 1): S4% = S4% + (S8% - S2%)
+   S2% = S0% - SAR(S4%, 1): CX%(J% + 4) = S4% + S0%
    S8% = T0% - T2% + S6%: S0% = T0% - T4% + T2%: S4% = T0% + T4% - S6%
-   S1% = COS%(J% + 1): S3% = COS%(J% + 3): S5% = COS%(J% + 5): S7% = COS%(J% + 7)
-   S3% = (MULH(S3%, 0x6ed9eb99) << 1): T0% = (MULH(S5% + S1%, 0x7e0e2e2c) << 1)
-   T4% = (MULH(S5% - S7%, 0x2bc750e2) << 1): T2% = (MULH(S1% + S7%, 0x5246dd4a) << 1)
-   S1% = (MULH(S1% - S5% - S7%, 0x6ed9eb99) << 1)
+   S1% = CX%(J% + 1): S3% = CX%(J% + 3): S5% = CX%(J% + 5): S7% = CX%(J% + 7)
+   S3% = (MULH(S3%, 0x6ED9EB99) << 1): T0% = (MULH(S5% + S1%, 0x7E0E2E2C) << 1)
+   T4% = (MULH(S5% - S7%, 0x2BC750E2) << 1): T2% = (MULH(S1% + S7%, 0x5246DD4A) << 1)
+   S1% = (MULH(S1% - S5% - S7%, 0x6ED9EB99) << 1)
    S5% = T0% - S3% - T2%: S7% = T4% - S3% - T0%: S3% = T4% + S3% - T2%
-   COS%(J%) = S4% - S7%: COS%(J% + 1) = S2% + S1%: COS%(J% + 2) = S0% - S3%: COS%(J% + 3) = S8% + S5%
-   COS%(J% + 5) = S8% - S5%: COS%(J% + 6) = S0% + S3%: COS%(J% + 7) = S2% - S1%: COS%(J% + 8) = S4% + S7%
+   CX%(J%) = S4% - S7%: CX%(J% + 1) = S2% + S1%: CX%(J% + 2) = S0% - S3%: CX%(J% + 3) = S8% + S5%
+   CX%(J% + 5) = S8% - S5%: CX%(J% + 6) = S0% + S3%: CX%(J% + 7) = S2% - S1%: CX%(J% + 8) = S4% + S7%
   NEXT J%
-  C% = COS%(0): S% = COS%(9): O% = OVL%(Y%)
-  T% = (MULH(C%, 0x5679bd71) + MULH(S%, 0x5e5f1a98)) << 1
-  OVL%(Y%) = (MULH(C%, 0x5e5f1a98) - MULH(S%, 0x5679bd71)) << 1
+  C% = CX%(0): S% = CX%(9): O% = OVL%(Y%)
+  T% = (MULH(C%, 0x5679BD71) + MULH(S%, 0x5E5F1A98)) << 1
+  OVL%(Y%) = (MULH(C%, 0x5E5F1A98) - MULH(S%, 0x5679BD71)) << 1
   GRA%(X%) = (MULH(O%, MDW%(Z%)) - MULH(T%, MDW%(Z% + 9))) << 1
   GRA%(X% + 17) = (MULH(O%, MDW%(Z% + 9)) + MULH(T%, MDW%(Z%))) << 1
-  C% = COS%(1): S% = 0 - COS%(10): O% = OVL%(Y% + 1)
-  T% = (MULH(C%, 0x4debe500) + MULH(S%, 0x658c9a2d)) << 1
-  OVL%(Y% + 1) = (MULH(C%, 0x658c9a2d) - MULH(S%, 0x4debe500)) << 1
+  C% = CX%(1): S% = 0 - CX%(10): O% = OVL%(Y% + 1)
+  T% = (MULH(C%, 0x4DEBE500) + MULH(S%, 0x658C9A2D)) << 1
+  OVL%(Y% + 1) = (MULH(C%, 0x658C9A2D) - MULH(S%, 0x4DEBE500)) << 1
   GRA%(X% + 1) = (MULH(O%, MDW%(Z% + 1)) - MULH(T%, MDW%(Z% + 10))) << 1
   GRA%(X% + 16) = (MULH(O%, MDW%(Z% + 10)) + MULH(T%, MDW%(Z% + 1))) << 1
-  C% = COS%(2): S% = COS%(11): O% = OVL%(Y% + 2)
-  T% = (MULH(C%, 0x44c63bcf) + MULH(S%, 0x6bf44044)) << 1
-  OVL%(Y% + 2) = (MULH(C%, 0x6bf44044) - MULH(S%, 0x44c63bcf)) << 1
+  C% = CX%(2): S% = CX%(11): O% = OVL%(Y% + 2)
+  T% = (MULH(C%, 0x44C63BCF) + MULH(S%, 0x6BF44044)) << 1
+  OVL%(Y% + 2) = (MULH(C%, 0x6BF44044) - MULH(S%, 0x44C63BCF)) << 1
   GRA%(X% + 2) = (MULH(O%, MDW%(Z% + 2)) - MULH(T%, MDW%(Z% + 11))) << 1
   GRA%(X% + 15) = (MULH(O%, MDW%(Z% + 11)) + MULH(T%, MDW%(Z% + 2))) << 1
-  C% = COS%(3): S% = 0 - COS%(12): O% = OVL%(Y% + 3)
-  T% = (MULH(C%, 0x3b1a9415) + MULH(S%, 0x71899225)) << 1
-  OVL%(Y% + 3) = (MULH(C%, 0x71899225) - MULH(S%, 0x3b1a9415)) << 1
+  C% = CX%(3): S% = 0 - CX%(12): O% = OVL%(Y% + 3)
+  T% = (MULH(C%, 0x3B1A9415) + MULH(S%, 0x71899225)) << 1
+  OVL%(Y% + 3) = (MULH(C%, 0x71899225) - MULH(S%, 0x3B1A9415)) << 1
   GRA%(X% + 3) = (MULH(O%, MDW%(Z% + 3)) - MULH(T%, MDW%(Z% + 12))) << 1
   GRA%(X% + 14) = (MULH(O%, MDW%(Z% + 12)) + MULH(T%, MDW%(Z% + 3))) << 1
-  C% = COS%(4): S% = COS%(13): O% = OVL%(Y% + 4)
-  T% = (MULH(C%, 0x30fbc548) + MULH(S%, 0x7641af37)) << 1
-  OVL%(Y% + 4) = (MULH(C%, 0x7641af37) - MULH(S%, 0x30fbc548)) << 1
+  C% = CX%(4): S% = CX%(13): O% = OVL%(Y% + 4)
+  T% = (MULH(C%, 0x30FBC548) + MULH(S%, 0x7641AF37)) << 1
+  OVL%(Y% + 4) = (MULH(C%, 0x7641AF37) - MULH(S%, 0x30FBC548)) << 1
   GRA%(X% + 4) = (MULH(O%, MDW%(Z% + 4)) - MULH(T%, MDW%(Z% + 13))) << 1
   GRA%(X% + 13) = (MULH(O%, MDW%(Z% + 13)) + MULH(T%, MDW%(Z% + 4))) << 1
-  C% = COS%(5): S% = 0 - COS%(14): O% = OVL%(Y% + 5)
-  T% = (MULH(C%, 0x267d8714) + MULH(S%, 0x7a1365a3)) << 1
-  OVL%(Y% + 5) = (MULH(C%, 0x7a1365a3) - MULH(S%, 0x267d8714)) << 1
+  C% = CX%(5): S% = 0 - CX%(14): O% = OVL%(Y% + 5)
+  T% = (MULH(C%, 0x267D8714) + MULH(S%, 0x7A1365A3)) << 1
+  OVL%(Y% + 5) = (MULH(C%, 0x7A1365A3) - MULH(S%, 0x267D8714)) << 1
   GRA%(X% + 5) = (MULH(O%, MDW%(Z% + 5)) - MULH(T%, MDW%(Z% + 14))) << 1
   GRA%(X% + 12) = (MULH(O%, MDW%(Z% + 14)) + MULH(T%, MDW%(Z% + 5))) << 1
-  C% = COS%(6): S% = COS%(15): O% = OVL%(Y% + 6)
-  T% = (MULH(C%, 0x1bb44b0b) + MULH(S%, 0x7cf74485)) << 1
-  OVL%(Y% + 6) = (MULH(C%, 0x7cf74485) - MULH(S%, 0x1bb44b0b)) << 1
+  C% = CX%(6): S% = CX%(15): O% = OVL%(Y% + 6)
+  T% = (MULH(C%, 0x1BB44B0B) + MULH(S%, 0x7CF74485)) << 1
+  OVL%(Y% + 6) = (MULH(C%, 0x7CF74485) - MULH(S%, 0x1BB44B0B)) << 1
   GRA%(X% + 6) = (MULH(O%, MDW%(Z% + 6)) - MULH(T%, MDW%(Z% + 15))) << 1
   GRA%(X% + 11) = (MULH(O%, MDW%(Z% + 15)) + MULH(T%, MDW%(Z% + 6))) << 1
-  C% = COS%(7): S% = 0 - COS%(16): O% = OVL%(Y% + 7)
-  T% = (MULH(C%, 0x10b5150b) + MULH(S%, 0x7ee7aa49)) << 1
-  OVL%(Y% + 7) = (MULH(C%, 0x7ee7aa49) - MULH(S%, 0x10b5150b)) << 1
+  C% = CX%(7): S% = 0 - CX%(16): O% = OVL%(Y% + 7)
+  T% = (MULH(C%, 0x10B5150B) + MULH(S%, 0x7EE7AA49)) << 1
+  OVL%(Y% + 7) = (MULH(C%, 0x7EE7AA49) - MULH(S%, 0x10B5150B)) << 1
   GRA%(X% + 7) = (MULH(O%, MDW%(Z% + 7)) - MULH(T%, MDW%(Z% + 16))) << 1
   GRA%(X% + 10) = (MULH(O%, MDW%(Z% + 16)) + MULH(T%, MDW%(Z% + 7))) << 1
-  C% = COS%(8): S% = COS%(17): O% = OVL%(Y% + 8)
-  T% = (MULH(C%, 0x59551e1) + MULH(S%, 0x7fe0cfe4)) << 1
-  OVL%(Y% + 8) = (MULH(C%, 0x7fe0cfe4) - MULH(S%, 0x59551e1)) << 1
+  C% = CX%(8): S% = CX%(17): O% = OVL%(Y% + 8)
+  T% = (MULH(C%, 0x59551E1) + MULH(S%, 0x7FE0CFE4)) << 1
+  OVL%(Y% + 8) = (MULH(C%, 0x7FE0CFE4) - MULH(S%, 0x59551E1)) << 1
   GRA%(X% + 8) = (MULH(O%, MDW%(Z% + 8)) - MULH(T%, MDW%(Z% + 17))) << 1
   GRA%(X% + 9) = (MULH(O%, MDW%(Z% + 17)) + MULH(T%, MDW%(Z% + 8))) << 1
   X% = X% + 18: Y% = Y% + 9
@@ -833,26 +762,26 @@ DEF PROCSHORT
   FOR J% = 0 TO 2
    Z% = X% + J%: K% = J% * 6
    A% = 0 - GRA%(Z%): B% = GRA%(Z% + 6) + GRA%(Z% + 3): C% = GRA%(Z% + 12) + GRA%(Z% + 9)
-   M% = (MULH(B%, 0x6ed9eb99) << 1): D% = A% - SAR(C%, 1)
-   COS%(0) = D% + M%: COS%(1) = A% + C%: COS%(2) = D% - M%
+   M% = (MULH(B%, 0x6ED9EB99) << 1): D% = A% - SAR(C%, 1)
+   CX%(0) = D% + M%: CX%(1) = A% + C%: CX%(2) = D% - M%
    A% = GRA%(Z% + 15): B% = GRA%(Z% + 12) - GRA%(Z% + 9): C% = GRA%(Z% + 6) - GRA%(Z% + 3)
-   M% = (MULH(B%, 0x6ed9eb99) << 1): D% = A% - SAR(C%, 1)
-   COS%(3) = D% + M%: COS%(4) = 0 - (A% + C%): COS%(5) = D% - M%
-   C% = COS%(0): S% = COS%(3): O% = OVL%(Y% + 6)
-   T% = (MULH(C%, 0x4debe500) + MULH(S%, 0x658c9a2d)) << 1
-   OVL%(Y% + 6) = (MULH(C%, 0x658c9a2d) - MULH(S%, 0x4debe500)) << 1
-   TMP%(K%) = (MULH(O%, 0x7ee7aa49) - MULH(T%, 0x10b5150b)) << 1
-   TMP%(K% + 5) = (MULH(O%, 0x10b5150b) + MULH(T%, 0x7ee7aa49)) << 1
-   C% = COS%(1): S% = COS%(4): O% = OVL%(Y% + 7)
-   T% = (MULH(C%, 0x30fbc548) + MULH(S%, 0x7641af37)) << 1
-   OVL%(Y% + 7) = (MULH(C%, 0x7641af37) - MULH(S%, 0x30fbc548)) << 1
-   TMP%(K% + 1) = (MULH(O%, 0x7641af37) - MULH(T%, 0x30fbc548)) << 1
-   TMP%(K% + 4) = (MULH(O%, 0x30fbc548) + MULH(T%, 0x7641af37)) << 1
-   C% = COS%(2): S% = COS%(5): O% = OVL%(Y% + 8)
-   T% = (MULH(C%, 0x10b5150b) + MULH(S%, 0x7ee7aa49)) << 1
-   OVL%(Y% + 8) = (MULH(C%, 0x7ee7aa49) - MULH(S%, 0x10b5150b)) << 1
-   TMP%(K% + 2) = (MULH(O%, 0x658c9a2d) - MULH(T%, 0x4debe500)) << 1
-   TMP%(K% + 3) = (MULH(O%, 0x4debe500) + MULH(T%, 0x658c9a2d)) << 1
+   M% = (MULH(B%, 0x6ED9EB99) << 1): D% = A% - SAR(C%, 1)
+   CX%(3) = D% + M%: CX%(4) = 0 - (A% + C%): CX%(5) = D% - M%
+   C% = CX%(0): S% = CX%(3): O% = OVL%(Y% + 6)
+   T% = (MULH(C%, 0x4DEBE500) + MULH(S%, 0x658C9A2D)) << 1
+   OVL%(Y% + 6) = (MULH(C%, 0x658C9A2D) - MULH(S%, 0x4DEBE500)) << 1
+   TMP%(K%) = (MULH(O%, 0x7EE7AA49) - MULH(T%, 0x10B5150B)) << 1
+   TMP%(K% + 5) = (MULH(O%, 0x10B5150B) + MULH(T%, 0x7EE7AA49)) << 1
+   C% = CX%(1): S% = CX%(4): O% = OVL%(Y% + 7)
+   T% = (MULH(C%, 0x30FBC548) + MULH(S%, 0x7641AF37)) << 1
+   OVL%(Y% + 7) = (MULH(C%, 0x7641AF37) - MULH(S%, 0x30FBC548)) << 1
+   TMP%(K% + 1) = (MULH(O%, 0x7641AF37) - MULH(T%, 0x30FBC548)) << 1
+   TMP%(K% + 4) = (MULH(O%, 0x30FBC548) + MULH(T%, 0x7641AF37)) << 1
+   C% = CX%(2): S% = CX%(5): O% = OVL%(Y% + 8)
+   T% = (MULH(C%, 0x10B5150B) + MULH(S%, 0x7EE7AA49)) << 1
+   OVL%(Y% + 8) = (MULH(C%, 0x7EE7AA49) - MULH(S%, 0x10B5150B)) << 1
+   TMP%(K% + 2) = (MULH(O%, 0x658C9A2D) - MULH(T%, 0x4DEBE500)) << 1
+   TMP%(K% + 3) = (MULH(O%, 0x4DEBE500) + MULH(T%, 0x658C9A2D)) << 1
   NEXT J%
   FOR J% = 0 TO 5
    GRA%(X% + J%) = OVL%(Y% + J%): OVL%(Y% + J%) = TMP%(J% + 12)
@@ -882,45 +811,45 @@ DEF PROCDCT
  Z% = CH% * 576
  FOR X% = Z% TO Z% + 17
   X0% = GRA%(X%): X1% = GRA%(X% + 270): X2% = GRA%(X% + 288): X3% = GRA%(X% + 558)
-  T0% = X0% + X3%: T1% = X1% + X2%: T2% = (MULH(X1% - X2%, 0x51852300) << 5): T3% = (MULH(X0% - X3%, 0x4013c280) << 1)
-  TMP%(0) = T0% + T1%: TMP%(8) = (MULH(T0% - T1%, 0x404f467a) << 1): TMP%(16) = T3% + T2%: TMP%(24) = (MULH(T3% - T2%, 0x404f467a) << 1)
+  T0% = X0% + X3%: T1% = X1% + X2%: T2% = (MULH(X1% - X2%, 0x51852300) << 5): T3% = (MULH(X0% - X3%, 0x4013C280) << 1)
+  TMP%(0) = T0% + T1%: TMP%(8) = (MULH(T0% - T1%, 0x404F467A) << 1): TMP%(16) = T3% + T2%: TMP%(24) = (MULH(T3% - T2%, 0x404F467A) << 1)
   X0% = GRA%(X% + 18): X1% = GRA%(X% + 252): X2% = GRA%(X% + 306): X3% = GRA%(X% + 540)
-  T0% = X0% + X3%: T1% = X1% + X2%: T2% = (MULH(X1% - X2%, 0x6d0b2101) << 3): T3% = (MULH(X0% - X3%, 0x40b3457d) << 1)
-  TMP%(1) = T0% + T1%: TMP%(9) = (MULH(T0% - T1%, 0x42e13c05) << 1): TMP%(17) = T3% + T2%: TMP%(25) = (MULH(T3% - T2%, 0x42e13c05) << 1)
+  T0% = X0% + X3%: T1% = X1% + X2%: T2% = (MULH(X1% - X2%, 0x6D0B2101) << 3): T3% = (MULH(X0% - X3%, 0x40B3457D) << 1)
+  TMP%(1) = T0% + T1%: TMP%(9) = (MULH(T0% - T1%, 0x42E13C05) << 1): TMP%(17) = T3% + T2%: TMP%(25) = (MULH(T3% - T2%, 0x42E13C05) << 1)
   X0% = GRA%(X% + 36): X1% = GRA%(X% + 234): X2% = GRA%(X% + 324): X3% = GRA%(X% + 522)
-  T0% = X0% + X3%: T1% = X1% + X2%: T2% = (MULH(X1% - X2%, 0x41d9577f) << 3): T3% = (MULH(X0% - X3%, 0x41fa2d83) << 1)
-  TMP%(2) = T0% + T1%: TMP%(10) = (MULH(T0% - T1%, 0x48919f7a) << 1): TMP%(18) = T3% + T2%: TMP%(26) = (MULH(T3% - T2%, 0x48919f7a) << 1)
+  T0% = X0% + X3%: T1% = X1% + X2%: T2% = (MULH(X1% - X2%, 0x41D9577F) << 3): T3% = (MULH(X0% - X3%, 0x41FA2D83) << 1)
+  TMP%(2) = T0% + T1%: TMP%(10) = (MULH(T0% - T1%, 0x48919F7A) << 1): TMP%(18) = T3% + T2%: TMP%(26) = (MULH(T3% - T2%, 0x48919F7A) << 1)
   X0% = GRA%(X% + 54): X1% = GRA%(X% + 216): X2% = GRA%(X% + 342): X3% = GRA%(X% + 504)
-  T0% = X0% + X3%: T1% = X1% + X2%: T2% = (MULH(X1% - X2%, 0x5efc8d85) << 2): T3% = (MULH(X0% - X3%, 0x43f93409) << 1)
-  TMP%(3) = T0% + T1%: TMP%(11) = (MULH(T0% - T1%, 0x52cb0e87) << 1): TMP%(19) = T3% + T2%: TMP%(27) = (MULH(T3% - T2%, 0x52cb0e87) << 1)
+  T0% = X0% + X3%: T1% = X1% + X2%: T2% = (MULH(X1% - X2%, 0x5EFC8D85) << 2): T3% = (MULH(X0% - X3%, 0x43F93409) << 1)
+  TMP%(3) = T0% + T1%: TMP%(11) = (MULH(T0% - T1%, 0x52CB0E87) << 1): TMP%(19) = T3% + T2%: TMP%(27) = (MULH(T3% - T2%, 0x52CB0E87) << 1)
   X0% = GRA%(X% + 72): X1% = GRA%(X% + 198): X2% = GRA%(X% + 360): X3% = GRA%(X% + 486)
-  T0% = X0% + X3%: T1% = X1% + X2%: T2% = (MULH(X1% - X2%, 0x4ad81a7e) << 2): T3% = (MULH(X0% - X3%, 0x46cc1bf8) << 1)
-  TMP%(4) = T0% + T1%: TMP%(12) = (MULH(T0% - T1%, 0x64e23ffc) << 1): TMP%(20) = T3% + T2%: TMP%(28) = (MULH(T3% - T2%, 0x64e23ffc) << 1)
+  T0% = X0% + X3%: T1% = X1% + X2%: T2% = (MULH(X1% - X2%, 0x4AD81A7E) << 2): T3% = (MULH(X0% - X3%, 0x46CC1BF8) << 1)
+  TMP%(4) = T0% + T1%: TMP%(12) = (MULH(T0% - T1%, 0x64E23FFC) << 1): TMP%(20) = T3% + T2%: TMP%(28) = (MULH(T3% - T2%, 0x64E23FFC) << 1)
   X0% = GRA%(X% + 90): X1% = GRA%(X% + 180): X2% = GRA%(X% + 378): X3% = GRA%(X% + 468)
-  T0% = X0% + X3%: T1% = X1% + X2%: T2% = (MULH(X1% - X2%, 0x7c7d1d78) << 1): T3% = (MULH(X0% - X3%, 0x4a9d9d09) << 1)
-  TMP%(5) = T0% + T1%: TMP%(13) = (MULH(T0% - T1%, 0x43e22483) << 2): TMP%(21) = T3% + T2%: TMP%(29) = (MULH(T3% - T2%, 0x43e22483) << 2)
+  T0% = X0% + X3%: T1% = X1% + X2%: T2% = (MULH(X1% - X2%, 0x7C7D1D78) << 1): T3% = (MULH(X0% - X3%, 0x4A9D9D09) << 1)
+  TMP%(5) = T0% + T1%: TMP%(13) = (MULH(T0% - T1%, 0x43E22483) << 2): TMP%(21) = T3% + T2%: TMP%(29) = (MULH(T3% - T2%, 0x43E22483) << 2)
   X0% = GRA%(X% + 108): X1% = GRA%(X% + 162): X2% = GRA%(X% + 396): X3% = GRA%(X% + 450)
-  T0% = X0% + X3%: T1% = X1% + X2%: T2% = (MULH(X1% - X2%, 0x6b6fcf05) << 1): T3% = (MULH(X0% - X3%, 0x4fae370b) << 1)
-  TMP%(6) = T0% + T1%: TMP%(14) = (MULH(T0% - T1%, 0x6e3c9303) << 2): TMP%(22) = T3% + T2%: TMP%(30) = (MULH(T3% - T2%, 0x6e3c9303) << 2)
+  T0% = X0% + X3%: T1% = X1% + X2%: T2% = (MULH(X1% - X2%, 0x6B6FCF05) << 1): T3% = (MULH(X0% - X3%, 0x4FAE370B) << 1)
+  TMP%(6) = T0% + T1%: TMP%(14) = (MULH(T0% - T1%, 0x6E3C9303) << 2): TMP%(22) = T3% + T2%: TMP%(30) = (MULH(T3% - T2%, 0x6E3C9303) << 2)
   X0% = GRA%(X% + 126): X1% = GRA%(X% + 144): X2% = GRA%(X% + 414): X3% = GRA%(X% + 432)
-  T0% = X0% + X3%: T1% = X1% + X2%: T2% = (MULH(X1% - X2%, 0x5f4cf6ff) << 1): T3% = (MULH(X0% - X3%, 0x56601e79) << 1)
-  TMP%(7) = T0% + T1%: TMP%(15) = (MULH(T0% - T1%, 0x519e4e01) << 4): TMP%(23) = T3% + T2%: TMP%(31) = (MULH(T3% - T2%, 0x519e4e01) << 4)
+  T0% = X0% + X3%: T1% = X1% + X2%: T2% = (MULH(X1% - X2%, 0x5F4CF6FF) << 1): T3% = (MULH(X0% - X3%, 0x56601E79) << 1)
+  TMP%(7) = T0% + T1%: TMP%(15) = (MULH(T0% - T1%, 0x519E4E01) << 4): TMP%(23) = T3% + T2%: TMP%(31) = (MULH(T3% - T2%, 0x519E4E01) << 4)
   FOR J% = 0 TO 24 STEP 8
    X0% = TMP%(J%): X1% = TMP%(J% + 1): X2% = TMP%(J% + 2): X3% = TMP%(J% + 3)
    X4% = TMP%(J% + 4): X5% = TMP%(J% + 5): X6% = TMP%(J% + 6): X7% = TMP%(J% + 7)
    XT% = X0% - X7%: X0% = X0% + X7%: X7% = X1% - X6%: X1% = X1% + X6%
    X6% = X2% - X5%: X2% = X2% + X5%: X5% = X3% - X4%: X3% = X3% + X4%
    X4% = X0% - X3%: X0% = X0% + X3%: X3% = X1% - X2%: X1% = X1% + X2%
-   TMP%(J%) = X0% + X1%: TMP%(J% + 4) = (MULH(X0% - X1%, 0x5a827982) << 1)
-   X5% = X5% + X6%: X6% = (MULH(X6% + X7%, 0x5a827982) << 1): X7% = X7% + XT%: X3% = (MULH(X3% + X4%, 0x5a827982) << 1)
-   X5% = X5% - (MULH(X7%, 0x1975f5e0) << 1): X7% = X7% + (MULH(X5%, 0x30fbc54d) << 1): X5% = X5% - (MULH(X7%, 0x1975f5e0) << 1)
+   TMP%(J%) = X0% + X1%: TMP%(J% + 4) = (MULH(X0% - X1%, 0x5A827982) << 1)
+   X5% = X5% + X6%: X6% = (MULH(X6% + X7%, 0x5A827982) << 1): X7% = X7% + XT%: X3% = (MULH(X3% + X4%, 0x5A827982) << 1)
+   X5% = X5% - (MULH(X7%, 0x1975F5E0) << 1): X7% = X7% + (MULH(X5%, 0x30FBC54D) << 1): X5% = X5% - (MULH(X7%, 0x1975F5E0) << 1)
    X0% = XT% - X6%: XT% = XT% + X6%
-   TMP%(J% + 1) = (MULH(XT% + X7%, 0x4140fb88) << 1)
-   TMP%(J% + 2) = (MULH(X4% + X3%, 0x4545ea05) << 1)
-   TMP%(J% + 3) = (MULH(X0% - X5%, 0x4cf8de79) << 1)
-   TMP%(J% + 5) = (MULH(X0% + X5%, 0x73326b78) << 1)
-   TMP%(J% + 6) = (MULH(X4% - X3%, 0x539eba80) << 2)
-   TMP%(J% + 7) = (MULH(XT% - X7%, 0x5203677e) << 3)
+   TMP%(J% + 1) = (MULH(XT% + X7%, 0x4140FB88) << 1)
+   TMP%(J% + 2) = (MULH(X4% + X3%, 0x4545EA05) << 1)
+   TMP%(J% + 3) = (MULH(X0% - X5%, 0x4CF8DE79) << 1)
+   TMP%(J% + 5) = (MULH(X0% + X5%, 0x73326B78) << 1)
+   TMP%(J% + 6) = (MULH(X4% - X3%, 0x539EBA80) << 2)
+   TMP%(J% + 7) = (MULH(XT% - X7%, 0x5203677E) << 3)
   NEXT J%
   Y% = X%
   FOR J% = 0 TO 6
@@ -948,8 +877,10 @@ DEF PROCWINDOW
   NEXT Z%
   S% = P0%
   FOR Z% = Y% + 60 TO Y% + 124 STEP 64
-   A% = MULH(SYN%(Z% - 64) - SYN%(Z% - 960), 0x74000) + MULH(SYN%(Z% - 896) + SYN%(Z% - 128), 0x354000) + MULH(SYN%(Z% - 192) - SYN%(Z% - 832), 0x72c000) + MULH(SYN%(Z% - 768) + SYN%(Z% - 256), 0x1fd4000)
-   A% = A% + MULH(SYN%(Z% - 320) - SYN%(Z% - 704), 0x5084000) + MULH(SYN%(Z% - 640) + SYN%(Z% - 384), 0x66b8000) + MULH(SYN%(Z% - 448) - SYN%(Z% - 576), 0x249c4000) + MULH(SYN%(Z% - 512), 0x49478000)
+   A% = MULH(SYN%(Z% - 64) - SYN%(Z% - 960), 0x74000) + MULH(SYN%(Z% - 896) + SYN%(Z% - 128), 0x354000)
+   A% = A% + MULH(SYN%(Z% - 192) - SYN%(Z% - 832), 0x72C000) + MULH(SYN%(Z% - 768) + SYN%(Z% - 256), 0x1FD4000)
+   A% = A% + MULH(SYN%(Z% - 320) - SYN%(Z% - 704), 0x5084000) + MULH(SYN%(Z% - 640) + SYN%(Z% - 384), 0x66B8000)
+   A% = A% + MULH(SYN%(Z% - 448) - SYN%(Z% - 576), 0x249C4000) + MULH(SYN%(Z% - 512), 0x49478000)
    A% = SAR(A% + 136, 8)
    IF A% > 32767 THEN A% = 32767
    IF A% < -32768 THEN A% = -32768
@@ -1020,7 +951,7 @@ DEF PROCWINDOW
  NEXT K%
 ENDPROC
 REM The last 15 rows go to the start
-DEF PROCROWS
+DEF PROCKEEP
  FOR I% = 0 TO 952 STEP 8
   SYN%(I%) = SYN%(I% + 1152): SYN%(I% + 1) = SYN%(I% + 1153)
   SYN%(I% + 2) = SYN%(I% + 1154): SYN%(I% + 3) = SYN%(I% + 1155)
@@ -1028,15 +959,19 @@ DEF PROCROWS
   SYN%(I% + 6) = SYN%(I% + 1158): SYN%(I% + 7) = SYN%(I% + 1159)
  NEXT I%
 ENDPROC
-REM The samples to the player, whose FIFO holds a POKE up while it is full
+REM The samples to the player. GN% is the volume, twice a fraction of
+REM 2^15, so 65536 is the whole of it, which needs no products.
 DEF PROCOUT
- IF NC% = 2 THEN
+ O% = 576
+ IF NC% = 1 THEN O% = 0
+ IF GN% = 65536 THEN
   FOR I% = 0 TO 575
-   POKE 0xFFFFFF0A, (PCM%(I%) << 16) OR (PCM%(I% + 576) AND 0xFFFF)
+   POKE 0xFFFFFF0A, (PCM%(I%) << 16) OR (PCM%(I% + O%) AND 0xFFFF)
   NEXT I%
  ELSE
   FOR I% = 0 TO 575
-   POKE 0xFFFFFF0A, (PCM%(I%) << 16) OR (PCM%(I%) AND 0xFFFF)
+   A% = MULH(PCM%(I%) << 16, GN%): B% = MULH(PCM%(I% + O%) << 16, GN%)
+   POKE 0xFFFFFF0A, (A% << 16) OR (B% AND 0xFFFF)
   NEXT I%
  ENDIF
 ENDPROC

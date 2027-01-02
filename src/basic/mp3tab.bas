@@ -1,4 +1,4 @@
-REM mp3tab.bas: the tables of mp3dec.bas, written by mktab.py
+REM mp3tab.bas: the tables of mp3dec.bas, written by mkbastab.py
 REM HUF%: the Huffman codes
 DIM HUF%(2163)
 FOR I% = 0 TO 2163: READ HUF%(I%): NEXT I%

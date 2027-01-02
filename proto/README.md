@@ -1,29 +1,29 @@
-# A decoder in BASIC
+# The prototype of COMPILE
 
-`mp3dec.bas` decodes and plays an MP3 file in BASIC alone. It needs a
-faster `COMPILE` than NiceMonMEGA65 has, so it does not run there.
-`bascomp.py` is a prototype of that compiler: it makes a program for
-niceemu, with no ROM, to measure what the compiler would give. LOG.md,
-2026-12-31, has the measurements.
+`bascomp.py` is the prototype of a faster `COMPILE`. It makes a program
+of the decoder in BASIC, `src/basic/mp3dec.bas`, for niceemu, with no
+ROM. It was written to measure what such a compiler would give, before
+NiceMonMEGA65 had one (LOG.md, 2026-12-31). NiceMonMEGA65 V4.2 has it
+([#279](https://github.com/MJoergen/NiceMonMEGA65/issues/279)), and
+`MP3PURE.BAS` runs on that.
 
     make -j proto-test                    # the samples against the C decoder's
     make proto-bench PROTO_FILE=x.mp3     # the cycles, by procedure
 
 | File | What it is |
 |---|---|
-| `mp3dec.bas` | The decoder, `src/decoder/mp3dec.c` stage by stage, with the same arithmetic |
-| `mp3tab.bas` | Its tables as `DATA`, written by `mktab.py` from the C's headers |
+| `main.bas` | Plays one file with the procedures of `src/basic/mp3dec.bas` |
 | `bascomp.py` | The compiler |
 | `check.py`, `frames.c` | The test of a stream: the samples played are the C decoder's, with no underrun |
 | `profile.py` | The cycles of two frames, by nice_cpu's `pipecycles.py` |
 
-## What the compiler would have to add
+## What the compiler adds to that of V4.0.1
 
 - **`MULH(A%, B%)`**, the high word of the product, from the math unit's
   `SMUL_HI`. The decoder's samples are fixed point, as doubles are too
   slow. `*` and `DIV` of words use the math unit too.
 - **`SAR(A%, N%)`**, a shift right that keeps the sign.
-- **Shifts by a variable** as words. Today only a constant count is.
+- **Shifts by a variable** as words. That of V4.0.1 has only a constant count.
 - **Arrays at fixed places.** The code has the address and the size of an
   array, so a `DIM` comes before the `COMPILE`, with constant sizes, and
   the array does not move while the code is there.
@@ -40,7 +40,7 @@ niceemu, with no ROM, to measure what the compiler would give. LOG.md,
 The errors stay: a subscript out of range, and a sum that does not fit a
 word. So does the count to a poll of the break key in each loop.
 
-## What differs from BASIC
+## What differs from BASIC of V4.2
 
 - The lines have no numbers.
 - Only variables and arrays with `%` exist, and only what the decoder

@@ -63,6 +63,29 @@ At BASIC's `READY.` on the MEGA65:
 browser in the folder of `MP3.CFG`, or the first time in `NICE/MUSIC`,
 or in `NICE` when there is no such folder.
 
+### In BASIC alone
+
+`MP3PURE.BAS` is the same player with no machine code: one file, with
+the decoder in BASIC, which `COMPILE` turns into machine code at the
+start. No release has it yet. It needs NiceMonMEGA65 V4.2, whose
+`COMPILE` is fast enough for it
+([NiceMonMEGA65#279](https://github.com/MJoergen/NiceMonMEGA65/issues/279)),
+and says so on an older one. `make pure` builds `build/MP3PURE.BAS`.
+Copy it into `NICE`, and:
+
+    RUN "MP3PURE"
+
+It loads in 5 s. It has the screen and the keys below, reads and writes
+the same `MP3.CFG`, and plays the same samples. It differs in three
+things:
+
+- Decoding takes 72 to 87 % of the processor at 44.1 kHz stereo, where
+  the core takes 64 to 73 % ([LOG.md](LOG.md)).
+- It plays a file only when its path in `NICE` has up to 80 characters,
+  as BASIC opens no longer one.
+- It has less memory for names: a folder lists up to 500 files, or some
+  360 when their names have 40 characters.
+
 ## The screen
 
 The screen is NiceMonMEGA65's 80 columns by 32 rows. It has three
@@ -229,7 +252,7 @@ the time in microseconds.
 - **`MP3.CFG`** and, later, playlists are text, written with `PRINT#`
   and read with `LINE INPUT#`.
 
-**BASIC cannot keep the sound going.** The sample player's FIFO holds
+**Interpreted BASIC cannot keep the sound going.** The sample player's FIFO holds
 4096 samples: 93 ms at 44.1 kHz, three and a half frames of an MP3
 file. nice_cpu has no interrupts, so whoever runs must put the
 next frame's samples into the FIFO before it runs empty. Decoding a
@@ -249,7 +272,9 @@ it, takes about 26 million instructions a second of 44.1 kHz stereo at
 an instruction, that is 51 to 54 % of the processor at 100 MHz, and 59 %
 for the slowest frame.
 
-So the split is:
+From NiceMonMEGA65 V4.2 on, compiled BASIC can, and
+[`MP3PURE.BAS`](#in-basic-alone) does. `MP3.BAS` runs on V4.0 too, and
+its split is:
 
 | Part | Language | What it does |
 |---|---|---|
@@ -431,6 +456,12 @@ builds the core, `build/MP3CORE.BIN`. `make test` runs:
 31 keys typed ahead and drops those after them while the program is
 busy. So `tests/bas/keys.py` puts 150 bytes of CTRL-A, which
 `MP3.BAS` takes as no key, after each key of a test.
+
+`make pure-test` tests `MP3PURE.BAS`, which `tools/mkbasic.py` makes of
+`src/MP3.BAS` and `src/basic/`: the 15 streams, whose samples must be the
+host build's with no underrun, the core's test of seeks, and the tests of
+`tests/bas/`. It needs NiceMonMEGA65 V4.2, which is not the pin, so `make
+test` leaves it out. `PURE_NICEMON=DIR` names a checkout of it.
 
 `make bench FILE=x.mp3` decodes a file in `niceemu` and prints the
 instructions, per frame and per second of sound. Speed is measured in

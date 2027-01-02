@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""mktab.py: writes mp3tab.bas, the tables of mp3dec.bas as READ and DATA,
+"""mkbastab.py: writes mp3tab.bas, the tables of mp3dec.bas as READ and DATA,
 from the headers of the C decoder, src/decoder.
 
 HUF% is minimp3's tabs with each node, an entry below 0, as -(8 * place +
@@ -90,7 +90,7 @@ def main() -> None:
         ("MDW%", [q31(x) for x in long1 + long3], "the windows of the IMDCT in Q31"),
         ("WIN%", window, "the window of the synthesis, times 2^14"),
     ]
-    print("REM mp3tab.bas: the tables of mp3dec.bas, written by mktab.py")
+    print("REM mp3tab.bas: the tables of mp3dec.bas, written by mkbastab.py")
     for name, values, what in tables:
         if what:
             print(f"REM {name}: {what}")

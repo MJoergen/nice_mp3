@@ -2,6 +2,50 @@
 
 Investigations: measurements, and the options weighed. Newest first.
 
+## 2027-01-02: the player in BASIC alone, on the board
+
+NiceMonMEGA65 V4.2 has the `COMPILE` that the next entry proposed
+(NiceMonMEGA65#279). `MP3PURE.BAS` is the browser of `MP3.BAS` with the
+core and the decoder in BASIC. It plays in real time on a MEGA65 R6, with
+a build before the release, `V4.1-24-g218965b-dirty`.
+
+**The speed.** `tests/pure/board.bas`, the first 10 s of each file,
+44.1 kHz stereo, no underrun. The share is the time in the calls that put
+samples into the FIFO, the card's reads in it, and the screen not:
+
+| File | Of the R6 |
+|---|---:|
+| Pink noise, 128 kbit/s and up, variable | 78.6 % |
+| Pink noise, 320 kbit/s | 86.8 % |
+| A song, 128 kbit/s | 73.5 % |
+| A song, 320 kbit/s | 85.1 % |
+| Five songs of the card | 71.6 to 74.2 % |
+| WAV, 16 bits | 49.6 % |
+
+The next entry expected 70 to 75 % at 320 kbit/s, 10 points too few.
+
+**The screen and the keys** have the rest. `tests/pure/keys.bas` gives
+the browser its keys from the program while the song at 320 kbit/s plays:
+the cursor, the folder above and back, the volume and the modes, a pause,
+and seeks. None had an underrun. The FIFO, looked at once a round, never
+had fewer than 2,873 of its 4,096 samples. `PROCROWS` calls Play between
+its rows for this, which `MP3.BAS` does now too.
+
+**The samples** are the C decoder's to the bit for the 15 conformance
+streams, on the ROM in niceemu at 50 MIPS. The core's test of seeks,
+volume, and errors gives the same screen and passes the same check.
+
+**The memory.** 20,000 words are free once all is compiled. BASIC keeps
+a character a word, and the play order had a copy of each name, so a
+folder of 250 songs ended the program with `Out of memory`. The order has
+their places now (`PL%`), a name of another folder is found with `DIR$`
+again, and the list stops with a message when 5,000 words are left: 366
+names of 40 characters, or 500 of 20. `LOAD` from the card takes 4.8 s,
+and the start under a second.
+
+**Not done:** the R3 is not tried, and no file played to its end on the
+board but the WAV.
+
 ## 2026-12-31: a decoder in BASIC, and the COMPILE that it needs
 
 Can BASIC alone decode and play, with `COMPILE` of NiceMonMEGA65? Not

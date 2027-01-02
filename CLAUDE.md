@@ -46,9 +46,17 @@ on a MEGA65 R6.
 - `tests/board/`: the board's test: `files.py` makes its files,
   `board.bas` plays them on the board, and `check.py` checks what it
   prints.
-- `proto/`: the decoder in BASIC, `mp3dec.bas`, for a faster `COMPILE`
-  that NiceMonMEGA65 does not have, and `bascomp.py`, the prototype of
-  that compiler; `README.md` there has the dialect. No release has it.
+- `src/basic/`: the player in BASIC alone, `MP3PURE.BAS`, for
+  NiceMonMEGA65 V4.2 and later: `mp3dec.bas`, `mp3dec.c` stage by stage,
+  whose procedures are compiled; `mp3tab.bas`, its tables, written by
+  `tools/mkbastab.py`; and `player.bas`, `core.c` in BASIC.
+  `tools/mkbasic.py` joins them with `src/MP3.BAS`, whose `USR` calls
+  become procedures, so a change of the browser is a change of both.
+- `tests/pure/`: its tests. `stream.bas`, `mp3.bas`, `board.bas`, and
+  `keys.bas` take the place of the browser's main loop; the last two are
+  for the board, with files in `NICE/MP3TEST`.
+- `proto/`: `bascomp.py`, the prototype of that `COMPILE`, with its test
+  of `mp3dec.bas`; `README.md` there has what it compiles.
 - `RELEASE_NOTES.md`: a section a release; `make dist` needs the one
   of `VERSION`, which must be `MP3.BAS`'s `VN$`.
 - `tests/vectors.sha256`: the sums of the conformance streams.
@@ -72,7 +80,9 @@ on a MEGA65 R6.
     make core           # build/MP3CORE.BIN
     make -j test        # host, UBSan, NICE, core, and MP3.BAS tests; run after every change
     make bench FILE=x.mp3   # instructions of decoding a file in niceemu
-    make -j proto-test  # the decoder in BASIC against the C decoder
+    make pure           # build/MP3PURE.BAS, the player in BASIC alone
+    make -j pure-test   # its tests; PURE_NICEMON=DIR, a checkout of NiceMonMEGA65 V4.2
+    make -j proto-test  # mp3dec.bas under the prototype of COMPILE
     make dist           # build/dist/nice_mp3-VERSION.tar.gz
     make board-test ETH=IP  # the core on the MEGA65 (TCP=PORT: niceemu --link)
 
